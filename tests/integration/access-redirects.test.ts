@@ -68,7 +68,8 @@ test("sesiones de alumno, operador y administrador en la base efímera", {
       });
       assert.ifError(owner.error);
       assert.ok(owner.data);
-      const events = await admin.from("activities").insert(activities.map((id, i) => ({
+      // Activity creation also reads the contact through the catalog trigger.
+      const events = await ssr.from("activities").insert(activities.map((id, i) => ({
         id, type: "event", title: "Actividad " + id, slug: "prueba-" + id, description: "Prueba de alcance",
         modality: "virtual", is_free: false, general_price: 45, member_price: 45, status: "draft", contact_id: i ? null : owner.data,
       })));
