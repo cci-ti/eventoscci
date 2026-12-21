@@ -1,3 +1,4 @@
+import { recordOperationalSignal } from "@/features/health/services/operational-health";
 import { issueCourseCertificate } from "@/features/certificates/services/issue-course-certificate";
 import type { CourseCertificateGenerationRouteContext } from "@/features/certificates/types/certificate.types";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
@@ -21,6 +22,7 @@ export async function POST(
     await issueCourseCertificate(parsedCertificateId.data);
     return Response.json({ ready: true });
   } catch {
+    await recordOperationalSignal("pdf_error");
     return Response.json({ error: "No fue posible generar el certificado." }, { status: 503 });
   }
 }

@@ -4,7 +4,7 @@ import { revalidatePath, updateTag } from "next/cache";
 import { z } from "zod";
 
 import { requireAdmin } from "@/features/auth/services/admin-session";
-import { deliverNotificationImmediately } from "@/features/notifications/services/process-notifications";
+import { scheduleNotificationDelivery } from "@/features/notifications/services/process-notifications";
 import { PUBLIC_CACHE_TAGS } from "@/features/seo/constants/public-cache.constants";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
@@ -43,11 +43,9 @@ export async function verifyMemberGroupPaymentAction(input: z.input<typeof payme
     : "No se pudo validar el pago. Puedes reintentar sin duplicarlo." };
   const result = z.object({ replayed: z.boolean() }).safeParse(data);
   if (!result.success) return { success: false, message: "La operación se guardó, pero no se pudo confirmar el resultado. Actualiza la página." };
-  if (!result.data.replayed) await Promise.all(parsed.data.registrationIds.map((registrationId) => deliverNotificationImmediately({
-    eventType: "activity_paid_registration_confirmed", relatedEntityId: registrationId, relatedEntityType: "registration",
-  })));
+  if (!result.data.replayed) scheduleNotificationDelivery();
   refreshGroup(parsed.data.requestId);
-  return { success: true, message: result.data.replayed ? "Este pago ya estaba registrado." : "Pago validado y plazas seleccionadas confirmadas." };
+  return { success: true, message: result.data.replayed ? "Este pago ya estaba registrado." : "Pago validado y plazas seleccionadas confirmadas. Los correos se procesan por separado." };
 }
 
 export async function cancelMemberGroupSeatAction(requestId: string, registrationId: string, reason: string): Promise<{ success: boolean; message: string }> {
@@ -61,10 +59,7 @@ export async function cancelMemberGroupSeatAction(requestId: string, registratio
   if (seatError || !seat) return { success: false, message: "La plaza no pertenece a esta solicitud." };
   const { error } = await client.rpc("cancel_registration", { p_registration_id: registrationId, p_reason: reason.trim() });
   if (error) return { success: false, message: "No se puede cancelar una plaza pagada. Actualiza el detalle y revisa su estado." };
-  if (seat.is_complimentary) await deliverNotificationImmediately({
-    eventType: "activity_registration_cancelled", relatedEntityId: registrationId,
-    relatedEntityType: "registration",
-  });
+  if (seat.is_complimentary) scheduleNotificationDelivery();
   refreshGroup(requestId);
   return { success: true, message: seat.is_complimentary
     ? "Plaza cancelada. El pase sigue utilizado; puedes transferirlo a otra plaza pendiente del mismo RUC."
@@ -84,10 +79,7 @@ export async function transferMemberPassAction(requestId: string, passId: string
   if (error) return { success: false, message: "No se pudo transferir el pase. Comprueba que la plaza siga pendiente, sin pago ni asistencia." };
   const parsed = z.object({ target_registration_id: id }).safeParse(data);
   if (!parsed.success) return { success: false, message: "Se registró la transferencia; actualiza la página para comprobarla." };
-  await deliverNotificationImmediately({
-    eventType: "activity_free_registration_confirmed", relatedEntityId: parsed.data.target_registration_id,
-    relatedEntityType: "registration",
-  });
+  scheduleNotificationDelivery();
   refreshGroup(requestId);
   return { success: true, message: "Pase transferido. La nueva plaza quedó confirmada sin pago." };
 }

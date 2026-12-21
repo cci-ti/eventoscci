@@ -13,8 +13,16 @@ export const metadata: Metadata = buildNoIndexMetadata("Certificado CCI");
 
 export default async function PublicCertificatePage({ params }: CertificateRouteProps) {
   const { token } = await params;
-  const [account, certificate] = await Promise.all([getCurrentAccount(), getPublicCertificate(token)]);
-  if (!certificate) notFound();
+  const [account, result] = await Promise.all([getCurrentAccount().catch(() => null), getPublicCertificate(token)]);
+  if (result.status === "absent") notFound();
+  if (result.status !== "found") return (
+    <section className="mx-auto max-w-xl space-y-4 px-5 py-20" role="alert">
+      <h1 className="text-2xl font-bold">No pudimos consultar el certificado</h1>
+      <p>El servicio no está disponible en este momento. Vuelve a intentarlo en unos instantes.</p>
+      <a className="font-semibold text-cci-800 underline" href={`/certificados/${encodeURIComponent(token)}`}>Volver a consultar</a>
+    </section>
+  );
+  const { certificate } = result;
   const context = certificate.source_activity_id && certificate.source_activity_type ? {
     source_activity_id: certificate.source_activity_id,
     source_activity_type: certificate.source_activity_type,

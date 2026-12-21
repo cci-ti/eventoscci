@@ -50,6 +50,11 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub','a1800000-0000-4000-8000-000000000001',true);
 insert into h18_claims select id,speaker_id,public.claim_speaker_certificate(id) from public.certificates where activity_id='c1800000-0000-4000-8000-000000000001';
 select is((select public.claim_speaker_certificate(id) from h18_claims limit 1),null::uuid,'concurrent generation blocked');
+reset role;
+insert into storage.objects(bucket_id,name)
+select 'certificates','issued/'||id||'/'||token||'.pdf' from h18_claims
+union all select 'certificates','issued/'||id||'/regenerated.pdf' from h18_claims;
+set local role authenticated;
 select lives_ok($$select public.finalize_speaker_certificate(id,'issued/'||id||'/'||token||'.pdf','https://example.test',token) from h18_claims$$,'finalize');
 select is((select count(*) from public.notification_outbox where event_type='speaker_certificate_issued' and related_entity_id in (select id from h18_claims)),2::bigint,'each issued speaker certificate queues its email');
 select lives_ok($$select public.finalize_speaker_certificate(id,'issued/'||id||'/'||token||'.pdf','https://example.test',token) from h18_claims$$,'finalize idempotent');

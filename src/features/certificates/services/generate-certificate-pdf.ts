@@ -49,12 +49,16 @@ async function drawSigner(
 }
 
 export async function generateCertificatePdf(input: CertificateDocumentInput): Promise<Uint8Array> {
-  if (input.certificateType === "activity" && input.recipientType !== "speaker" && (input.academicHours === null || !Number.isFinite(input.academicHours) || input.academicHours <= 0)) {
+  const institutionalActivity = input.certificateType === "activity" && !input.backgroundBytes;
+  // Historical participant PDFs may predate the academic hours requirement.
+  const preserveMissingHours = input.designRefresh && institutionalActivity && input.recipientType === "participant"
+    && input.academicHours === null;
+  if (input.certificateType === "activity" && input.recipientType !== "speaker" && !preserveMissingHours
+    && (input.academicHours === null || !Number.isFinite(input.academicHours) || input.academicHours <= 0)) {
     throw new Error("ACADEMIC_HOURS_REQUIRED");
   }
   const pdf = await PDFDocument.create();
   const page = pdf.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
-  const institutionalActivity = input.certificateType === "activity" && !input.backgroundBytes;
   const fonts = await embedCertificateFonts(pdf, input, institutionalActivity);
   const { regular, bold } = fonts;
   if (institutionalActivity) {

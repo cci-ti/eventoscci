@@ -1,5 +1,7 @@
 export type AnalyticsEventName =
   | "content_viewed"
+  | "registration_attempted"
+  | "registration_rejected"
   | "registration_completed"
   | "registration_cta_clicked"
   | "registration_started";

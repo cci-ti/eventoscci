@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { Pagination } from "@/components/molecules/Pagination";
 import { Badge } from "@/components/atoms/Badge";
 import { Input } from "@/components/atoms/Input";
 import { Select } from "@/components/atoms/Select";
@@ -26,7 +27,7 @@ export function CourseStudentsTable({
   return (
     <div className="space-y-7">
       <AutoFilterForm defaults={{}}>
-        <FormField label="Buscar persona" name="q">
+        <FormField label="Buscar persona para habilitar acceso" name="q">
           <Input defaultValue={query} id="q" name="q" placeholder="Documento, nombre o correo" />
         </FormField>
       </AutoFilterForm>
@@ -65,9 +66,18 @@ export function CourseStudentsTable({
       ) : null}
 
       <div className="space-y-3">
-        <h2 className="text-lg font-semibold">Alumnos habilitados</h2>
-        {!students.length ? <Text>Aún no hay alumnos matriculados.</Text> : null}
-        {students.map((student) => (
+        <h2 className="text-lg font-semibold">Matrículas ({students.total})</h2>
+        <form method="get" className="grid gap-3 sm:grid-cols-[1fr_12rem_auto]">
+          {query ? <input type="hidden" name="q" value={query} /> : null}
+          <Input name="alumno" type="search" defaultValue={students.term} aria-label="Buscar alumno matriculado" placeholder="Nombre, documento o correo del alumno" />
+          <Select name="estado" defaultValue={students.status ?? ""} aria-label="Estado de matrícula">
+            <option value="">Todos los estados</option>
+            {Object.entries(COURSE_ENROLLMENT_STATUS_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </Select>
+          <button type="submit" className="min-h-11 rounded-xl bg-cci-900 px-4 text-white">Filtrar matrículas</button>
+        </form>
+        {!students.items.length ? <Text>No se encontraron matrículas en esta página.</Text> : null}
+        {students.items.map((student) => (
           <div className="rounded-2xl border border-cci-100 bg-white p-4" key={student.enrollmentId}>
             <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
               <div className="min-w-0 flex-1">
@@ -106,6 +116,8 @@ export function CourseStudentsTable({
             </div>
           </div>
         ))}
+        <Pagination page={students.page} pageCount={students.pages} pathname={`${ROUTES.adminCourses}/${course.id}/alumnos`}
+          searchParams={{ q: query, alumno: students.term, estado: students.status }} />
       </div>
     </div>
   );

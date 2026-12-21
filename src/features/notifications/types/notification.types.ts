@@ -30,6 +30,7 @@ export interface NotificationReference {
 export interface NotificationItem {
   attempts: number;
   created_at: string;
+  updated_at: string;
   event_type: string;
   id: string;
   last_error: string | null;
@@ -48,7 +49,7 @@ export interface NotificationPage {
 }
 
 export interface NotificationFiltersProps { filters: NotificationFilters; total: number }
-export interface NotificationFilters { page: number; query?: string; status?: NotificationStatus; eventType?: string }
+export interface NotificationFilters { page: number; query?: string; status?: NotificationStatus | "review" | "issues"; eventType?: string }
 
 export interface NotificationsAdminPageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -56,6 +57,7 @@ export interface NotificationsAdminPageProps {
 
 export interface ScheduledNotificationBatchResult {
   cancelled: number;
+  review: number;
   claimed: number;
   failed: number;
   sent: number;

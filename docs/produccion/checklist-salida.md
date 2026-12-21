@@ -4,7 +4,7 @@
 
 - [ ] `yarn release:check` aprobado.
 - [ ] `supabase db push --linked --dry-run` revisado.
-- [ ] `yarn db:test:linked` aprobado sin residuos.
+- [ ] Todos los archivos de pgTAP y las sesiones de prueba por rol pasaron contra la instancia efímera de `yarn release:check`.
 - [ ] Tipos Supabase regenerados después de la última migración.
 - [ ] `supabase/seed.sql` no fue aplicado a producción.
 - [ ] Migración, commit y deployment registrados.

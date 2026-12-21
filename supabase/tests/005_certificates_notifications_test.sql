@@ -138,30 +138,31 @@ select lives_ok(
 select is((select count(*) from public.certificates where registration_id = (select registration_id from hito5_refs where document_number = '15000003') and deleted_at is null), 1::bigint, 'repeated preparation creates no duplicate');
 
 create temporary table hito5_certificate as
-select id, access_token, certificate_code from public.certificates
+select id, access_token, certificate_code, 'issued/' || id || '/hito5-test.pdf' as pdf_path from public.certificates
 where registration_id = (select registration_id from hito5_refs where document_number = '15000003');
 grant select on hito5_certificate to authenticated, anon, service_role;
 
 reset role;
 update public.people set first_names = 'Nombre Cambiado' where document_number = '15000003';
 update public.activities set title = 'Título Cambiado' where id = '75000000-0000-4000-8000-000000000001';
+insert into storage.objects(bucket_id,name) select 'certificates',pdf_path from hito5_certificate;
 select is((select participant_name_snapshot from public.certificates where id = (select id from hito5_certificate)), 'Asistente Certificable Uno', 'person changes preserve certificate snapshot');
 select is((select title_snapshot from public.certificates where id = (select id from hito5_certificate)), 'Capacitación Certificable', 'activity changes preserve certificate snapshot');
 
 set local role authenticated;
 select set_config('request.jwt.claim.sub', '85000000-0000-4000-8000-000000000002', true);
 select lives_ok(
-  $$select public.finalize_activity_certificate((select id from hito5_certificate), 'issued/hito5-test.pdf', 'https://eventos.camaraica.org.pe')$$,
+  $$select public.finalize_activity_certificate(id, pdf_path, 'https://eventos.camaraica.org.pe') from hito5_certificate$$,
   'generated certificate is finalized'
 );
-select is((select file_path from public.certificates where id = (select id from hito5_certificate)), 'issued/hito5-test.pdf', 'finalization stores file path');
+select is((select file_path from public.certificates where id = (select id from hito5_certificate)), (select pdf_path from hito5_certificate), 'finalization stores file path');
 select is((select count(*) from public.notification_outbox where event_type = 'activity_certificate_issued' and related_entity_id = (select id from hito5_certificate)), 1::bigint, 'finalization creates certificate notification');
 select is((select count(*) from public.audit_logs where action = 'certificate.issued' and entity_id = (select id from hito5_certificate)), 1::bigint, 'issuance is audited');
 select lives_ok(
   $$select public.finalize_activity_certificate((select id from hito5_certificate), 'issued/other.pdf', 'https://eventos.camaraica.org.pe')$$,
   'repeated finalization is idempotent'
 );
-select is((select file_path from public.certificates where id = (select id from hito5_certificate)), 'issued/hito5-test.pdf', 'repeated finalization preserves original file');
+select is((select file_path from public.certificates where id = (select id from hito5_certificate)), (select pdf_path from hito5_certificate), 'repeated finalization preserves original file');
 select is((select count(*) from public.notification_outbox where event_type = 'activity_certificate_issued' and related_entity_id = (select id from hito5_certificate)), 1::bigint, 'repeated finalization creates no notification duplicate');
 
 reset role;
@@ -172,7 +173,7 @@ select is(public.get_public_certificate(gen_random_uuid()::text), null::jsonb, '
 
 reset role;
 set local role service_role;
-select is(public.get_public_certificate_file((select access_token::text from hito5_certificate)), 'issued/hito5-test.pdf', 'service worker resolves downloadable private path');
+select is(public.get_public_certificate_file((select access_token::text from hito5_certificate)), (select pdf_path from hito5_certificate), 'service worker resolves downloadable private path');
 
 reset role;
 set local role authenticated;

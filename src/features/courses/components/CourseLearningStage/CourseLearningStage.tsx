@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback } from "react";
+import type { Lesson } from "@/features/courses/types/course.types";
 
 import { Heading } from "@/components/atoms/Heading";
 import { Spinner } from "@/components/atoms/Spinner";
@@ -23,7 +24,6 @@ export function CourseLearningStage({
     ? content.lessons.find((item) => item.id === selection.lessonId)
     : undefined;
   const quizModuleId = selection?.kind === "quiz" ? selection.moduleId : undefined;
-  const video = useCourseVideoUrl(lesson);
   const quiz = useStudentQuiz(content.course.id, quizModuleId);
   const handleProgressChange = useCallback((result: LessonProgressUpdateResult) => {
     if (lesson) onProgressChange(lesson.id, result);
@@ -46,17 +46,31 @@ export function CourseLearningStage({
     );
   }
   if (!lesson) return <ErrorStage message="La clase seleccionada ya no está disponible." />;
+  return <VideoStage key={lesson.id} lesson={lesson} content={content} progress={progress} onProgressChange={handleProgressChange} />;
+}
+
+function VideoStage({ lesson, content, progress, onProgressChange }: Pick<CourseLearningStageProps, "content" | "progress"> & {
+  lesson: Lesson;
+  onProgressChange: (result: LessonProgressUpdateResult) => void;
+}) {
+  const video = useCourseVideoUrl(lesson);
   if (video.isLoading) return <LoadingStage label="Preparando video…" />;
+  if (video.error) return (
+    <div role="alert" className="space-y-3 p-5 text-rose-200">
+      <p>{video.error}</p>
+      <button className="font-semibold text-cci-lime underline" onClick={video.retry} type="button">Volver a abrir el video</button>
+    </div>
+  );
   return (
     <section className="space-y-5">
-      {video.error ? <p className="rounded-xl border border-rose-400/20 bg-rose-400/10 p-4 text-sm text-rose-200" role="alert">{video.error}</p> : null}
       <LessonPlayer
         enrollmentId={content.enrollment.id}
         initialCourseProgressPercent={content.enrollment.progress_percent}
         initialProgress={progress.find((item) => item.lesson_id === lesson.id)}
         key={lesson.id}
         lesson={lesson}
-        onProgressChange={handleProgressChange}
+        onProgressChange={onProgressChange}
+        onVideoError={video.onError}
         signedStorageUrl={video.url}
       />
       <div className="rounded-2xl border border-white/10 bg-[#111614] p-5 sm:p-6">

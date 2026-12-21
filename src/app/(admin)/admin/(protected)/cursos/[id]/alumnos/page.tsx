@@ -10,7 +10,7 @@ export default async function CourseStudentsPage({ params, searchParams }: Cours
   const queryParams = await searchParams;
   const queryValue = Array.isArray(queryParams.q) ? queryParams.q[0] : queryParams.q;
   const query = queryValue?.trim() ?? "";
-  const [course, students, people] = await Promise.all([getAdminCourseById(id), getCourseStudents(id), searchPeopleForCourse(query)]);
+  const [course, students, people] = await Promise.all([getAdminCourseById(id), getCourseStudents(id, queryParams), searchPeopleForCourse(query)]);
   if (!course) notFound();
   return <CourseAdminTemplate course={course} section="students"><CourseStudentsTable course={course} people={people} query={query} students={students} /></CourseAdminTemplate>;
 }

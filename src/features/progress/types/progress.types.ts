@@ -35,13 +35,14 @@ export interface UseLessonProgressOptions {
 }
 
 export interface LessonProgressController {
-  isSaving: boolean;
+  status: "pending" | "saving" | "synced" | "error";
+  resumeAt: number;
+  retry: () => Promise<void>;
   onEnded: () => void;
   onPause: () => void;
   onPlay: () => void;
   onTimeChange: (positionSeconds: number) => void;
   progress: LessonProgressState;
-  saveError: string | null;
 }
 
 export interface PlaybackTrackerProps {

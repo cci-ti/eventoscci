@@ -3,9 +3,14 @@ import { getActivityAccess } from "@/features/auth/services/activity-scope";
 import { getRegistrationsForExport } from "@/features/registrations/queries/get-activity-registrations";
 import { parseAdminRegistrationFilters } from "@/features/registrations/utils/admin-registration-filters";
 import { registrationsToTable } from "@/features/registrations/utils/registrations-export";
+import { completeExport } from "@/utils/export-pages";
 import { createXlsxResponse } from "@/utils/xlsx-export";
 
-export async function GET(request: Request): Promise<Response> {
+export function GET(request: Request): Promise<Response> {
+  return completeExport(() => exportReport(request));
+}
+
+async function exportReport(request: Request): Promise<Response> {
   const session = await getAdminSession();
   if (!session) return new Response("No autorizado", { status: 401 });
 

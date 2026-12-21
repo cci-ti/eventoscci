@@ -61,6 +61,8 @@ select throws_ok($$select pg_temp.correct45(p_old=>'issued/45000000-0000-4000-80
 select throws_ok($$select pg_temp.correct45(p_activity=>'45000000-0000-4000-8000-000000000021')$$,'P0001','CERTIFICATE_ACTIVITY_MISMATCH','foreign activity rejected');
 
 select set_config('request.jwt.claim.sub','45000000-0000-4000-8000-000000000003',true);
+insert into storage.objects(bucket_id,name)
+values ('certificates','issued/45000000-0000-4000-8000-000000000040/new.pdf');
 select lives_ok($$select pg_temp.correct45()$$,'operator corrects title and hours together');
 select is((select title_snapshot from public.certificates where certificate_code='CCI-CERT-45'),'Título actualizado','title corrected');
 select is((select academic_hours_snapshot from public.certificates where certificate_code='CCI-CERT-45'),125::numeric,'hours corrected');
@@ -81,6 +83,8 @@ select is((select count(*) from public.audit_logs where action='certificate.deta
 update public.activities set title='Nuevo título únicamente' where id='45000000-0000-4000-8000-000000000020';
 set local role authenticated;
 select set_config('request.jwt.claim.sub','45000000-0000-4000-8000-000000000001',true);
+insert into storage.objects(bucket_id,name)
+values ('certificates','issued/45000000-0000-4000-8000-000000000040/title-only.pdf');
 select lives_ok($$select pg_temp.correct45(p_title=>'Nuevo título únicamente',
  p_old=>'issued/45000000-0000-4000-8000-000000000040/new.pdf',
  p_new=>'issued/45000000-0000-4000-8000-000000000040/title-only.pdf')$$,'title-only correction succeeds when hours already match');

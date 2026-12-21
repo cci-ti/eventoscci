@@ -8,6 +8,7 @@ export interface LessonPlayerProps {
   initialProgress?: LessonProgress | null;
   lesson: Lesson;
   onProgressChange?: (result: LessonProgressUpdateResult) => void;
+  onVideoError?: () => void;
   signedStorageUrl?: string;
 }
 

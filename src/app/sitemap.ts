@@ -50,5 +50,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     };
   });
 
-  return [...staticEntries, ...activities, ...courses];
+  const routes = [...staticEntries, ...activities, ...courses];
+  if (new Set(routes.map(({ url }) => url)).size !== routes.length) {
+    throw new Error("El mapa del sitio contiene rutas duplicadas.");
+  }
+  return routes;
 }

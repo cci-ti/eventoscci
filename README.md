@@ -50,11 +50,12 @@ yarn lint
 yarn typecheck
 yarn build
 yarn db:test
-yarn db:test:linked
 yarn release:check
 yarn production:check
 yarn smoke:production https://dominio-productivo
 ```
+
+`yarn release:check` necesita Docker, Supabase CLI y los puertos locales de Supabase y 3101 libres. Usa una base efímera con todas las migraciones, datos de prueba y la suite SQL. Ejecuta también las pruebas de aplicación, compilación, SEO y acceso por rol. `yarn production:check` lee solo variables inyectadas por el entorno de destino.
 
 ## Activación en Supabase alojado
 

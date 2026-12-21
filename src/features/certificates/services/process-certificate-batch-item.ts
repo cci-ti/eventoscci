@@ -6,7 +6,7 @@ import { certificateBatchClaimSchema } from "@/features/certificates/schemas/cer
 import { prepareCertificateResultSchema } from "@/features/certificates/schemas/certificate-mutation.schema";
 import { storeCertificatePdf } from "@/features/certificates/services/store-certificate-pdf";
 import type { CertificateBatchClaim } from "@/features/certificates/types/certificate-batch.types";
-import { deliverNotificationImmediately } from "@/features/notifications/services/process-notifications";
+import { scheduleNotificationDelivery } from "@/features/notifications/services/process-notifications";
 import { getSiteUrl } from "@/lib/env/server-env";
 import { logger } from "@/lib/observability/logger";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
@@ -78,11 +78,7 @@ export async function processCertificateBatchItem(batchId: string): Promise<{ co
     });
     if (finalized.error || !finalized.data) throw new Error("La emisión cambió mientras se generaba. Se podrá reanudar.", { cause: finalized.error });
     uploadedPath = null;
-    await deliverNotificationImmediately({
-      eventType: "activity_certificate_issued",
-      relatedEntityId: certificate.id,
-      relatedEntityType: "certificate",
-    });
+    scheduleNotificationDelivery();
     return { code, outcome: "issued" };
   } catch (processError) {
     if (uploadedPath) {

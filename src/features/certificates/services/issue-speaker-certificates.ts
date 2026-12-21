@@ -11,7 +11,7 @@ import type {
   SpeakerCertificateIssueState,
   SpeakerCertificateRecipientInput,
 } from "@/features/certificates/types/speaker-certificate.types";
-import { deliverNotificationImmediately } from "@/features/notifications/services/process-notifications";
+import { scheduleNotificationDelivery } from "@/features/notifications/services/process-notifications";
 import { getSiteUrl } from "@/lib/env/server-env";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { getSupabaseErrorMessage, logSupabaseError } from "@/lib/supabase/supabase-error";
@@ -46,11 +46,7 @@ async function generateSpeakerCertificate(certificateId: string): Promise<void> 
     }) : "No se pudo confirmar la finalización del certificado.", { cause: finalizeResult.error ?? parsed.error });
   }
   if (parsed.data.notification_queued) {
-    await deliverNotificationImmediately({
-      eventType: "speaker_certificate_issued",
-      relatedEntityId: certificate.id,
-      relatedEntityType: "certificate",
-    });
+    scheduleNotificationDelivery();
   }
 }
 

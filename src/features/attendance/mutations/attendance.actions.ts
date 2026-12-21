@@ -7,7 +7,7 @@ import { z } from "zod";
 import { ROUTES } from "@/constants/routes";
 import type { AttendanceWorkspaceResult } from "@/features/attendance/types/attendance.types";
 import { requireAdmin } from "@/features/auth/services/admin-session";
-import { deliverActivityCertificateOffers } from "@/features/notifications/services/process-notifications";
+import { scheduleNotificationDelivery } from "@/features/notifications/services/process-notifications";
 import { getActivityAttendanceRoute } from "@/features/participation/utils/participation-routes";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { withAdminResult } from "@/utils/admin-return-url";
@@ -32,8 +32,8 @@ export async function updateAttendanceWorkspaceAction(activityId: string, formDa
   revalidatePath(getActivityAttendanceRoute(activityId));
   revalidatePath(ROUTES.adminParticipants);
   revalidatePath(ROUTES.adminRegistrations);
-  const delivered = parsed.data.status !== "attended" || await deliverActivityCertificateOffers(parsed.data.attendanceIds);
-  return { success: true, resultCode: delivered ? "asistencia-actualizada" : "asistencia-actualizada-correo-fallido", message: delivered ? "Asistencia actualizada. Se retiraron los participantes procesados de la selección." : "Asistencia actualizada; algunas comunicaciones quedaron pendientes de reintento." };
+  if (parsed.data.status === "attended") scheduleNotificationDelivery();
+  return { success: true, resultCode: "asistencia-actualizada", message: "Asistencia actualizada. Los avisos que correspondan se procesan por separado." };
 }
 
 export async function updateAttendanceAction(

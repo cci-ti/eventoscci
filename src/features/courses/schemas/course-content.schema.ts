@@ -1,3 +1,4 @@
+import { httpsLink, videoPreview } from "@/features/courses/utils/video";
 import { z } from "zod";
 
 import { FIELD_LIMITS, maximumCharactersMessage } from "@/constants/field-limits";
@@ -25,11 +26,14 @@ export const lessonFormSchema = z.object({
   videoProvider: z.enum(["youtube", "vimeo", "external", "supabase"]),
   videoStoragePath: z.string().trim(),
 }).superRefine((data, context) => {
+  if (data.isPublished && data.isRequired && data.durationSeconds === null) {
+    context.addIssue({ code: "custom", message: "Indica la duración para publicar una clase obligatoria.", path: ["durationSeconds"] });
+  }
   if (data.videoProvider !== "supabase" && !data.videoAssetId) {
     context.addIssue({ code: "custom", message: "Indica el identificador o URL del video.", path: ["videoAssetId"] });
   }
-  if (data.videoProvider === "external" && !data.videoAssetId.startsWith("https://")) {
-    context.addIssue({ code: "custom", message: "Usa una URL HTTPS válida.", path: ["videoAssetId"] });
+  if (data.videoProvider !== "supabase" && data.videoAssetId && !videoPreview(data.videoProvider, data.videoAssetId)) {
+    context.addIssue({ code: "custom", message: data.videoProvider === "external" ? "Usa una URL HTTPS válida." : "Revisa el identificador o el enlace HTTPS del proveedor seleccionado.", path: ["videoAssetId"] });
   }
   if (data.videoProvider === "supabase" && !data.videoStoragePath) {
     context.addIssue({ code: "custom", message: "Indica la ruta del video en Storage.", path: ["videoStoragePath"] });
@@ -51,7 +55,7 @@ export const materialMetadataSchema = z.object({
   if (data.materialType === "file" && !data.storagePath) {
     context.addIssue({ code: "custom", message: "Sube un archivo para continuar.", path: ["storagePath"] });
   }
-  if (data.materialType === "external_link" && !data.externalUrl.startsWith("https://")) {
+  if (data.materialType === "external_link" && !httpsLink(data.externalUrl)) {
     context.addIssue({ code: "custom", message: "Usa una URL HTTPS válida.", path: ["externalUrl"] });
   }
 });

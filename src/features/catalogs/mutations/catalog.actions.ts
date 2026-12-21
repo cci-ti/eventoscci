@@ -180,10 +180,7 @@ async function saveSpeaker(formData: FormData, scoped = false): Promise<CatalogO
       await client.storage.from(SPEAKER_IMAGE_BUCKET).remove([photoPath]);
       throw photoError;
     }
-    if (data.photo_path && data.photo_path !== photoPath) {
-      const { error: cleanupError } = await client.storage.from(SPEAKER_IMAGE_BUCKET).remove([data.photo_path]);
-      if (cleanupError) logSupabaseError("speaker_old_photo_cleanup_failed", cleanupError, { speakerId: data.id });
-    }
+    // Cached pages can still reference the old image. Review it in the inventory.
   }
 
   const { error: privateError } = scoped ? { error: null } : await client.from("speaker_private_details").upsert({

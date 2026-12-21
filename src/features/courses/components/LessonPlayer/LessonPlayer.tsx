@@ -28,7 +28,7 @@ export function LessonPlayer(props: LessonPlayerProps) {
             />
           </div>
         ) : (
-          <video className="aspect-video w-full rounded-2xl bg-black" controls src={source.url} />
+          <video className="aspect-video w-full rounded-2xl bg-black" controls onError={props.onVideoError} src={source.url} />
         )}
         <Text className="rounded-xl border border-amber-400/20 bg-amber-400/10 p-3 text-amber-200" size="sm">
           Esta clase necesita una duración configurada para registrar el progreso.

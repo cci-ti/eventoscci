@@ -7,14 +7,14 @@ import { createHash } from "node:crypto";
 import { getRegistrationPricing } from "@/features/activities/services/get-registration-pricing";
 import { memberCompanyLookupSchema, memberGroupInputSchema, memberGroupSubmissionSchema, memberPassAvailabilitySchema } from "@/features/member-groups/schemas/member-group.schema";
 import type { MemberGroupInput, MemberGroupMutationResult, MemberPassAvailability } from "@/features/member-groups/types/member-group.types";
-import { deliverNotificationImmediately, deliverNotificationImmediatelyById } from "@/features/notifications/services/process-notifications";
+import { scheduleNotificationDelivery } from "@/features/notifications/services/process-notifications";
 import { privacyInputSchema } from "@/features/privacy/schemas/privacy.schema";
 import { getPrivacyError } from "@/features/privacy/utils/privacy-error";
 import { REGISTRATION_ERROR_MESSAGES } from "@/features/registrations/constants/registration.constants";
 import { PUBLIC_CACHE_TAGS } from "@/features/seo/constants/public-cache.constants";
 import type { Json } from "@/lib/supabase/database.types";
-import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { createServiceRoleSupabaseClient } from "@/lib/supabase/service-role";
+import { createServerSupabaseClient } from "@/lib/supabase/server";
 
 export async function lookupMemberCompany(ruc: string, activityId: string): Promise<{ availability?: MemberPassAvailability; legalName?: string; message?: string }> {
   if (!/^\d{11}$/.test(ruc)) return { message: "El RUC debe tener 11 dígitos." };
@@ -77,36 +77,7 @@ export async function registerMemberGroup(
   const result = memberGroupSubmissionSchema.safeParse(data);
   if (!result.success) return { message: "Se registró la solicitud, pero no pudimos mostrar el resultado. Contacta a la CCI.", success: false };
 
-  const service = createServiceRoleSupabaseClient();
-  if (result.data.is_free || result.data.complimentary_count > 0) {
-    let query = service.from("registrations")
-      .select("id").eq("member_group_request_id", result.data.request_id);
-    if (!result.data.is_free) query = query.eq("is_complimentary", true);
-    const { data: registrations } = await query;
-    await Promise.all((registrations ?? []).map((registration) => deliverNotificationImmediately({
-      eventType: "activity_free_registration_confirmed",
-      relatedEntityId: registration.id,
-      relatedEntityType: "registration",
-    })));
-  }
-  if (!result.data.is_free && result.data.pending_count > 0) {
-    await deliverNotificationImmediately({
-      eventType: "activity_group_request_received",
-      relatedEntityId: result.data.request_id,
-      relatedEntityType: "member_group_request",
-    });
-  }
-
-  const { data: requestedCertificates } = await service.from("registrations")
-    .select("id").eq("member_group_request_id", result.data.request_id)
-    .not("certificate_requested_at", "is", null);
-  const certificateIds = (requestedCertificates ?? []).map((item) => item.id);
-  if (certificateIds.length) {
-    const { data: notifications } = await service.from("notification_outbox")
-      .select("id").eq("event_type", "activity_certificate_request_created")
-      .in("related_entity_id", certificateIds);
-    await Promise.all((notifications ?? []).map((item) => deliverNotificationImmediatelyById(item.id)));
-  }
+  scheduleNotificationDelivery();
   updateTag(PUBLIC_CACHE_TAGS.availability);
   return { data: { access_token: result.data.access_token, group: result.data, replayed: result.data.replayed }, success: true };
 }

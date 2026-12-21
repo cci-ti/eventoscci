@@ -8,11 +8,6 @@ on:
 jobs:
   application:
     runs-on: ubuntu-latest
-    env:
-      NEXT_PUBLIC_SITE_URL: https://eventos.example.test
-      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_validation_only_000000000000
-      NEXT_PUBLIC_SUPABASE_URL: https://ci-validation.supabase.co
-      SKIP_REMOTE_BUILD_DATA: "true"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -21,8 +16,7 @@ jobs:
           node-version: 22
       - run: corepack enable
       - run: yarn install --frozen-lockfile
-      - run: yarn lint
-      - run: yarn typecheck
-      - run: yarn test:unit
-      - run: yarn test:public-cache
-      - run: yarn build
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.113.0
+      - run: yarn release:check

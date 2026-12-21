@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 
 import { ROUTES } from "@/constants/routes";
+import { safeAdminRedirect, safeAuthRedirect } from "@/features/auth/utils/safe-auth-redirect";
 import { isAdministratorRoute } from "@/features/auth/utils/admin-route-scope";
 import { redirectWithSupabaseCookies } from "@/features/auth/utils/proxy-redirect";
 import { getEventHistoryProxyResponse } from "@/features/seo/services/event-history-proxy";
@@ -15,13 +16,14 @@ export async function proxy(request: NextRequest) {
 
   if (isAdminLogin) {
     if (!authenticated || !accountAccess?.isActive) return response;
-    const destination = accountAccess.role === "student" ? ROUTES.campus : ROUTES.admin;
+    const destination = accountAccess.role === "student" ? ROUTES.campus : safeAdminRedirect(request.nextUrl.searchParams.get("next"));
     return redirectWithSupabaseCookies(request, response, destination);
   }
 
   if (!authenticated) {
     const loginRoute = isAdminRoute ? ROUTES.adminLogin : ROUTES.login;
-    return redirectWithSupabaseCookies(request, response, `${loginRoute}?next=${encodeURIComponent(pathname)}`);
+    const next = (isAdminRoute ? safeAdminRedirect : safeAuthRedirect)(pathname + request.nextUrl.search);
+    return redirectWithSupabaseCookies(request, response, `${loginRoute}?next=${encodeURIComponent(next)}`);
   }
   if (!accountAccess) {
     const destination = isAdminRoute ? `${ROUTES.adminLogin}?error=unauthorized` : `${ROUTES.login}?error=not-linked`;

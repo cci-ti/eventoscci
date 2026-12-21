@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { RegistrationAgenda } from "@/features/registrations/components/RegistrationAgenda";
+import { PaymentInstructions } from "@/features/registrations/components/PaymentInstructions";
 
 import { Badge } from "@/components/atoms/Badge";
 import { Heading } from "@/components/atoms/Heading";
@@ -10,15 +12,18 @@ import type { RegistrationResultProps } from "@/features/registrations/types/reg
 import { formatRegistrationPrice } from "@/features/registrations/utils/registration-formatters";
 
 export function RegistrationResult({ result }: RegistrationResultProps) {
+  const cancelled = result.status === "cancelled";
   const confirmed = result.status === "confirmed";
+  const details = result.details;
+  const showPayment = result.status === "pending" && result.price_snapshot > 0 && !details?.inactive;
   return (
     <article className="mx-auto max-w-2xl py-14 sm:py-20">
       <div className="rounded-3xl border border-cci-100 bg-white p-7 shadow-sm sm:p-10">
         <Badge variant={confirmed ? "success" : "warning"}>
-          {confirmed ? "Inscripción confirmada" : "Preinscripción registrada"}
+          {cancelled ? "Inscripción cancelada" : confirmed ? "Inscripción confirmada" : "Preinscripción registrada"}
         </Badge>
         <Heading className="mt-5" level={1}>
-          {confirmed ? "Tu inscripción ha sido confirmada" : "Recibimos tu preinscripción"}
+          {cancelled ? "Tu inscripción fue cancelada" : confirmed ? "Tu inscripción ha sido confirmada" : "Recibimos tu preinscripción"}
         </Heading>
         <Text className="mt-4" size="lg">{result.activity_title}</Text>
         <div className="mt-7 rounded-2xl bg-slate-100 p-5">
@@ -27,11 +32,22 @@ export function RegistrationResult({ result }: RegistrationResultProps) {
             {result.registration_code}
           </p>
         </div>
+        {!cancelled ? <Text className="mt-3" size="sm">El correo se procesa por separado. Conserva tu código de inscripción.</Text> : null}
         {!confirmed ? (
           <div className="mt-6 rounded-2xl border border-amber-200 bg-amber-50 p-5">
             <Text>
-              Tu participación todavía no está confirmada. Comunícate con la Cámara de Comercio de Ica para coordinar la validación correspondiente.
+              {cancelled
+                ? "Esta inscripción ya no reserva una plaza. Si necesitas ayuda, comunícate con la Cámara de Comercio de Ica e indica tu código."
+                : details?.inactive ? "La actividad ya no está activa. Consulta el estado de tu solicitud con la Cámara."
+                : "Tu participación todavía no está confirmada. Comunícate con la Cámara de Comercio de Ica para coordinar la validación correspondiente."}
             </Text>
+            {showPayment ? (
+              <div className="mt-4 space-y-3">
+                <p className="text-lg font-bold text-cci-950">Importe de la inscripción · {formatRegistrationPrice(result.price_snapshot)}</p>
+                {details?.paymentNote ? <PaymentInstructions note={details.paymentNote} /> : null}
+                <p className="text-sm">Indica tu código de inscripción al responsable. Si ya pagaste, solicita la validación antes de realizar otro pago.</p>
+              </div>
+            ) : null}
             {result.contact_name ? <Text className="mt-3" size="sm"><strong>Contacto:</strong> {result.contact_name}</Text> : null}
             {result.contact_phone ? <Text size="sm">{result.contact_phone}</Text> : null}
             {result.contact_email ? <Text size="sm">{result.contact_email}</Text> : null}
@@ -47,7 +63,14 @@ export function RegistrationResult({ result }: RegistrationResultProps) {
             virtualAccessUrl={result.virtual_access_url}
           />
         ) : null}
-        {result.certificate_mode === "included" ? (
+        {confirmed && !details?.inactive ? (
+          <RegistrationAgenda slug={result.activity_slug} title={result.activity_title}
+            modality={result.activity_modality ?? details?.modality ?? null}
+            sessions={result.activity_modality ? result.activity_sessions : details?.sessions ?? []}
+            address={result.venue_address ?? details?.address} venue={result.venue_name ?? details?.venue}
+            reference={result.venue_reference ?? details?.reference} accessShown={Boolean(result.virtual_access_url)} />
+        ) : null}
+        {!cancelled && result.certificate_mode === "included" ? (
           <section className="mt-6 rounded-2xl border border-emerald-200 bg-emerald-50 p-5">
             <Badge variant="success">Certificado incluido</Badge>
             <Text className="mt-3">
@@ -55,7 +78,7 @@ export function RegistrationResult({ result }: RegistrationResultProps) {
             </Text>
           </section>
         ) : null}
-        {result.certificate_mode === "optional_paid" && !confirmed ? (
+        {result.certificate_mode === "optional_paid" && result.status === "pending" && !details?.inactive ? (
           <section className="mt-6 rounded-2xl border border-cci-200 bg-cci-50 p-5">
             <Badge variant={result.certificate_requested_at ? "success" : "neutral"}>
               {result.certificate_requested_at ? "Solicitud de certificado registrada" : "Certificado digital opcional"}

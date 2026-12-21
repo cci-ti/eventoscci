@@ -6,6 +6,7 @@ import { ROUTES } from "@/constants/routes";
 import { forgotPasswordSchema, resetPasswordSchema } from "@/features/auth/schemas/password.schema";
 import type { PasswordActionState } from "@/features/auth/types/auth.types";
 import { formText } from "@/features/auth/utils/auth-form-data";
+import { recoveryLink } from "@/lib/env/site-links";
 import { getSiteUrl } from "@/lib/env/server-env";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { getSupabaseErrorMessage, logSupabaseError, matchesSupabaseError } from "@/lib/supabase/supabase-error";
@@ -18,7 +19,7 @@ export async function requestPasswordResetAction(
   if (!parsed.success) return { errors: parsed.error.flatten().fieldErrors };
   const client = await createServerSupabaseClient();
   const { error } = await client.auth.resetPasswordForEmail(parsed.data.email, {
-    redirectTo: `${getSiteUrl()}${ROUTES.authCallback}?next=${encodeURIComponent(ROUTES.resetPassword)}`,
+    redirectTo: recoveryLink(getSiteUrl()),
   });
   if (error) {
     logSupabaseError("password_reset_request_failed", error);

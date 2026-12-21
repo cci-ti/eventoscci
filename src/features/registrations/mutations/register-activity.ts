@@ -5,10 +5,7 @@ import { z } from "zod";
 
 import { getRegistrationPricing } from "@/features/activities/services/get-registration-pricing";
 import { getActivityPrice, getActivityPricingConfig, matchesExpectedPrice } from "@/features/activities/utils/activity-pricing";
-import {
-  deliverNotificationImmediately,
-  deliverNotificationImmediatelyById,
-} from "@/features/notifications/services/process-notifications";
+import { scheduleNotificationDelivery } from "@/features/notifications/services/process-notifications";
 import { privacyInputSchema } from "@/features/privacy/schemas/privacy.schema";
 import { getPrivacyError } from "@/features/privacy/utils/privacy-error";
 import { REGISTRATION_ERROR_MESSAGES } from "@/features/registrations/constants/registration.constants";
@@ -87,14 +84,7 @@ export async function registerActivity(
     };
   }
 
-  await deliverNotificationImmediately({
-    eventType: result.data.notification_event,
-    relatedEntityId: result.data.registration_id,
-    relatedEntityType: "registration",
-  });
-  if (result.data.certificate_request_notification_id) {
-    await deliverNotificationImmediatelyById(result.data.certificate_request_notification_id);
-  }
+  scheduleNotificationDelivery();
   updateTag(PUBLIC_CACHE_TAGS.availability);
 
   return { data: result.data, success: true };

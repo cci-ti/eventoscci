@@ -13,6 +13,7 @@ import type {
   LessonProgressState,
   UseLessonProgressOptions,
 } from "@/features/progress/types/progress.types";
+import { clearSnapshot, persistSnapshot, readPendingProgress } from "@/features/progress/utils/pending-progress";
 import { clampVideoPosition } from "@/features/progress/utils/progress";
 
 function createInitialState(options: UseLessonProgressOptions): LessonProgressState {
@@ -31,8 +32,13 @@ export function useLessonProgress(
   const onProgressChange = options.onProgressChange;
   const router = useRouter();
   const [progress, setProgress] = useState(() => createInitialState(options));
-  const [isSaving, setIsSaving] = useState(false);
-  const [saveError, setSaveError] = useState<string | null>(null);
+  const key = `cci-progress:${options.enrollmentId}:${options.lessonId}`;
+  const [status, setStatus] = useState<LessonProgressController["status"]>("synced");
+  const [pendingOnEntry] = useState(() => typeof window === "undefined"
+    ? null : readPendingProgress(key, options.durationSeconds, progress));
+  const flushRequested = useRef(false);
+  const restored = useRef(false);
+  const version = useRef("");
   const completionRefreshRef = useRef(false);
   const dirtyRef = useRef(false);
   const isPlayingRef = useRef(false);
@@ -42,15 +48,27 @@ export function useLessonProgress(
   const viewedSecondsRef = useRef(new Set<number>());
   const watchedSecondsRef = useRef(progress.watchedSeconds);
 
-  const persistProgress = useCallback(async () => {
-    if (!dirtyRef.current || isSavingRef.current) return;
+  const markPending = useCallback(() => {
+    dirtyRef.current = true;
+    version.current = crypto.randomUUID();
+    setStatus((current) => current === "synced" ? "pending" : current);
+  }, []);
+
+  const persistProgress = useCallback(async function flush() {
+    if (!dirtyRef.current) return;
     const snapshot = {
       lastPositionSeconds: lastPositionRef.current,
       watchedSeconds: watchedSecondsRef.current,
+      version: version.current,
     };
+    persistSnapshot(key, snapshot);
+    if (isSavingRef.current) {
+      flushRequested.current = true;
+      return;
+    }
     dirtyRef.current = false;
     isSavingRef.current = true;
-    setIsSaving(true);
+    setStatus("saving");
 
     try {
       const result = await updateLessonProgress({
@@ -60,28 +78,32 @@ export function useLessonProgress(
         watchedSeconds: snapshot.watchedSeconds,
       });
       setProgress(result);
+      watchedSecondsRef.current = Math.max(watchedSecondsRef.current, result.watchedSeconds);
+      if (result.watchedSeconds < snapshot.watchedSeconds) dirtyRef.current = true;
+      else clearSnapshot(key, snapshot.version);
+      setStatus(dirtyRef.current ? "pending" : "synced");
       onProgressChange?.(result);
-      setSaveError(null);
       if (result.courseCompletionReady && !completionRefreshRef.current) {
         completionRefreshRef.current = true;
         router.refresh();
       }
-      if (result.watchedSeconds < snapshot.watchedSeconds) dirtyRef.current = true;
     } catch {
       dirtyRef.current = true;
-      setSaveError("Tu video continúa, pero el avance aún no pudo guardarse.");
+      setStatus("error");
     } finally {
       isSavingRef.current = false;
-      setIsSaving(false);
+      const requested = flushRequested.current;
+      flushRequested.current = false;
+      if (requested && version.current !== snapshot.version) void flush();
     }
-  }, [onProgressChange, options.enrollmentId, options.lessonId, router]);
+  }, [key, onProgressChange, options.enrollmentId, options.lessonId, router]);
 
   const onTimeChange = useCallback((positionSeconds: number) => {
     const position = clampVideoPosition(positionSeconds, options.durationSeconds);
     const previousPosition = previousPlaybackPositionRef.current;
     lastPositionRef.current = position;
     previousPlaybackPositionRef.current = positionSeconds;
-    dirtyRef.current = true;
+    markPending();
 
     if (!isPlayingRef.current) return;
     if (previousPosition === null) {
@@ -111,7 +133,7 @@ export function useLessonProgress(
       watchedSecondsRef.current + addedSeconds,
       options.durationSeconds,
     );
-  }, [options.durationSeconds]);
+  }, [markPending, options.durationSeconds]);
 
   const onPlay = useCallback(() => {
     isPlayingRef.current = true;
@@ -127,31 +149,48 @@ export function useLessonProgress(
   const onEnded = useCallback(() => {
     isPlayingRef.current = false;
     lastPositionRef.current = options.durationSeconds;
-    dirtyRef.current = true;
+    markPending();
     void persistProgress();
-  }, [options.durationSeconds, persistProgress]);
+  }, [markPending, options.durationSeconds, persistProgress]);
 
   useEffect(() => {
+    if (!restored.current) {
+      restored.current = true;
+      const pending = pendingOnEntry;
+      if (pending) {
+        version.current = pending.version;
+        lastPositionRef.current = pending.lastPositionSeconds;
+        watchedSecondsRef.current = pending.watchedSeconds;
+        dirtyRef.current = true;
+        queueMicrotask(() => void persistProgress());
+      }
+    }
     const interval = window.setInterval(
       () => void persistProgress(),
       PROGRESS_PERSIST_INTERVAL_MS,
     );
     const handlePageHide = () => void persistProgress();
+    const onVisibility = () => { if (document.hidden) handlePageHide(); };
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("online", handlePageHide);
     window.addEventListener("pagehide", handlePageHide);
     return () => {
       window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("online", handlePageHide);
       window.removeEventListener("pagehide", handlePageHide);
       void persistProgress();
     };
-  }, [persistProgress]);
+  }, [pendingOnEntry, persistProgress]);
 
   return {
-    isSaving,
+    status,
+    resumeAt: pendingOnEntry?.lastPositionSeconds ?? options.initialProgress?.last_position_seconds ?? 0,
+    retry: persistProgress,
     onEnded,
     onPause,
     onPlay,
     onTimeChange,
     progress,
-    saveError,
   };
 }

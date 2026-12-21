@@ -9,7 +9,7 @@ import { Text } from "@/components/atoms/Text";
 import { useRegistrationPricing } from "@/features/activities/components/ActivityPricingProvider/ActivityPricingProvider";
 import { formatActivityPrice } from "@/features/activities/utils/activity-formatters";
 import { getActivityPrice } from "@/features/activities/utils/activity-pricing";
-import { trackAnalyticsEvent } from "@/features/analytics/services/track-analytics-event.client";
+import { createRegistrationTracker } from "@/features/analytics/utils/registration-tracker";
 import { IndividualBillingFields } from "@/features/billing/components/IndividualBillingFields";
 import type { BillingInput } from "@/features/billing/types/billing.types";
 import { applicableBilling } from "@/features/billing/utils/billing-input";
@@ -37,6 +37,7 @@ import { getRegistrationResultRoute } from "@/features/registrations/utils/regis
 
 export function RegistrationForm({ activity }: RegistrationFormProps) {
   const router = useRouter();
+  const [tracker] = useState(() => createRegistrationTracker(activity, "individual"));
   const { now, pricing, refreshPricing } = useRegistrationPricing();
   const [registrationType, setRegistrationType] = useState<RegistrationType>(
     activity.membersOnly ? "member" : "general",
@@ -58,19 +59,13 @@ export function RegistrationForm({ activity }: RegistrationFormProps) {
     setErrors({});
     setMessage(undefined);
     setIsPending(true);
-    const participantProfile = activeProfile;
-    trackAnalyticsEvent("registration_started", {
-      activity_id: activity.id,
-      activity_type: activity.type,
-      is_free: activity.isFree,
-      participant_profile: participantProfile,
-      registration_type: registrationType,
-    });
+    tracker.attempt();
 
     try {
       const input = { ...parseRegistrationFormData(new FormData(form)), expected_unit_price: quote.amount, billing: requiresBilling ? applicableBilling(billing) : null };
       const privacy = privacyInputSchema.safeParse(input);
       if (!privacy.success) {
+        tracker.reject("validation");
         setErrors(privacy.error.flatten().fieldErrors);
         setMessage("Revisa la aceptación de privacidad antes de continuar.");
         focusFirstInvalidField(form);
@@ -78,6 +73,7 @@ export function RegistrationForm({ activity }: RegistrationFormProps) {
       }
       const validated = validateRegistrationWithBilling(input, requiresBilling ? 1 : 0);
       if (!validated.success) {
+        tracker.reject("validation");
         setErrors(Object.fromEntries(validated.error.issues.map((issue) => [issue.path.join("."), [issue.message]])));
         setMessage("Revisa los campos indicados antes de continuar.");
         focusFirstInvalidField(form);
@@ -85,6 +81,7 @@ export function RegistrationForm({ activity }: RegistrationFormProps) {
       }
       const result = await registerActivity(activity.id, input);
       if (!result.success) {
+        tracker.reject("server");
         if (result.pricing) refreshPricing(result.pricing);
         setErrors(result.fieldErrors ?? {});
         setMessage(result.message);
@@ -92,13 +89,7 @@ export function RegistrationForm({ activity }: RegistrationFormProps) {
         return;
       }
 
-      trackAnalyticsEvent("registration_completed", {
-        activity_id: activity.id,
-        activity_type: activity.type,
-        is_free: activity.isFree,
-        participant_profile: participantProfile,
-        registration_type: registrationType,
-      });
+      tracker.complete(registrationType, activeProfile);
 
       router.push(
         getRegistrationResultRoute(
@@ -109,6 +100,7 @@ export function RegistrationForm({ activity }: RegistrationFormProps) {
         ),
       );
     } catch {
+      tracker.reject("network");
       setMessage("Ocurrió un problema inesperado. Inténtalo nuevamente.");
     } finally {
       setIsPending(false);
@@ -116,7 +108,7 @@ export function RegistrationForm({ activity }: RegistrationFormProps) {
   }
 
   return (
-    <form className="space-y-7" noValidate onSubmit={handleSubmit}>
+    <form className="space-y-7" noValidate onChangeCapture={tracker.start} onSubmit={handleSubmit}>
       {!activity.membersOnly && !activity.allowsStudentRegistration ? <Text className="font-semibold" size="sm">{PROFESSIONAL_ACTIVITY_NOTICE}</Text> : null}
       <RegistrationTypeSelector
         membersOnly={activity.membersOnly}
@@ -148,7 +140,7 @@ export function RegistrationForm({ activity }: RegistrationFormProps) {
       <FutureTopicsField error={errors.future_topics_suggestion?.[0]} />
       <PrivacyFields errors={errors} />
       {message ? (
-        <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm font-medium text-rose-800" role="alert">
+        <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm font-medium text-rose-800" role="alert" tabIndex={-1}>
           {message}
         </div>
       ) : null}

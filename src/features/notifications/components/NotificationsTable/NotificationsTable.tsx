@@ -7,8 +7,9 @@ import type {
   NotificationActionProps,
   NotificationsTableProps,
 } from "@/features/notifications/components/NotificationsTable/types/notifications-table.types";
-import { retryNotificationAction } from "@/features/notifications/mutations/notification.actions";
+import { retryNotificationAction, reviewNotificationAction } from "@/features/notifications/mutations/notification.actions";
 import type { NotificationStatus } from "@/features/notifications/types/notification.types";
+import { needsDeliveryReview } from "@/features/notifications/utils/delivery-review";
 import { formatRegistrationDate } from "@/features/registrations/utils/registration-formatters";
 
 const LABELS: Record<NotificationStatus, string> = {
@@ -27,6 +28,20 @@ const VARIANTS: Record<NotificationStatus, BadgeVariant> = {
 };
 
 function NotificationAction({ notification }: NotificationActionProps) {
+  if (needsDeliveryReview(notification)) {
+    return (
+      <form action={reviewNotificationAction.bind(null, notification.id, notification.updated_at)} className="min-w-56 space-y-2">
+        <p className="break-all font-mono text-xs">{notification.id}</p>
+        <label className="block"><input name="verified" required type="checkbox" value="yes" /> Verifiqué este ID en n8n</label>
+        <select aria-label="Resultado de la verificación" className="min-h-11 rounded-lg border p-2" defaultValue="" name="decision" required>
+          <option disabled value="">Elige el resultado</option>
+          <option value="sent">Envío confirmado</option>
+          <option value="not_sent">No enviado, habilitar reintento</option>
+        </select>
+        <SubmitButton pendingLabel="Guardando…" variant="subtle">Guardar verificación</SubmitButton>
+      </form>
+    );
+  }
   const scheduled = notification.event_type === "activity_virtual_session_reminder";
   if (scheduled && notification.status === "pending") {
     return notification.next_attempt_at
@@ -72,12 +87,12 @@ export function NotificationsTable({ notifications }: NotificationsTableProps) {
             <tr key={notification.id}>
               <td className="px-4 py-4 font-mono text-xs">{notification.event_type}</td>
               <td className="px-4 py-4">{notification.recipient_email}</td>
-              <td className="px-4 py-4"><Badge variant={VARIANTS[notification.status]}>{LABELS[notification.status]}</Badge></td>
+              <td className="px-4 py-4"><Badge variant={VARIANTS[notification.status]}>{needsDeliveryReview(notification) ? "Por verificar" : LABELS[notification.status]}</Badge></td>
               <td className="px-4 py-4">{notification.attempts}</td>
               <td className="max-w-72 px-4 py-4 text-slate-700">{notification.last_error ?? "—"}</td>
               <td className="px-4 py-4">
                 <p>{formatRegistrationDate(notification.created_at)}</p>
-                <Text size="sm">{notification.sent_at ? formatRegistrationDate(notification.sent_at) : "Sin enviar"}</Text>
+                <Text size="sm">{notification.sent_at ? formatRegistrationDate(notification.sent_at) : needsDeliveryReview(notification) ? "Entrega incierta" : "Sin enviar"}</Text>
               </td>
               <td className="px-4 py-4"><NotificationAction notification={notification} /></td>
             </tr>

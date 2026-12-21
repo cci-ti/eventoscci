@@ -7,6 +7,7 @@ import type { NativeLessonVideoProps } from "@/features/courses/components/Nativ
 export function NativeLessonVideo({
   initialPositionSeconds,
   onEnded,
+  onError,
   onPause,
   onPlay,
   onTimeChange,
@@ -18,6 +19,7 @@ export function NativeLessonVideo({
     <video
       className="aspect-video w-full rounded-2xl bg-black"
       controls
+      onError={onError}
       onEnded={(event) => {
         onTimeChange(event.currentTarget.duration);
         onEnded();

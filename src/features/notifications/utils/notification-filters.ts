@@ -16,6 +16,6 @@ export function parseNotificationFilters(params: Record<string, string | string[
   const eventType = first("evento");
   return { page: Number.isSafeInteger(page) && page > 0 ? page : 1,
     query: first("q")?.trim().slice(0, 150),
-    status: z.enum(["pending", "processing", "sent", "failed", "cancelled"]).safeParse(first("estado")).data,
+    status: z.enum(["issues", "review", "pending", "processing", "sent", "failed", "cancelled"]).safeParse(first("estado")).data,
     eventType: eventType && eventType in NOTIFICATION_EVENT_LABELS ? eventType : undefined };
 }

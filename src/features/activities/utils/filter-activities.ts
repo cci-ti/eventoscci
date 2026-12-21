@@ -2,7 +2,7 @@ import type {
   ActivityFilters,
   ActivityListItem,
 } from "@/features/activities/types/activity.types";
-import { getNextActivityDate } from "@/features/activities/utils/activity-formatters";
+
 import { isActivityWithinPublicWindow } from "@/features/activities/utils/activity-lifecycle";
 
 function matchesQuery(activity: ActivityListItem, query: string): boolean {
@@ -18,7 +18,8 @@ function matchesQuery(activity: ActivityListItem, query: string): boolean {
 }
 
 function matchesDate(activity: ActivityListItem, date: string): boolean {
-  return activity.dates.some((item) => item.starts_at.slice(0, 10) >= date);
+  const limaMidnight = Date.parse(`${date}T00:00:00-05:00`);
+  return activity.dates.some((item) => !item.deleted_at && Date.parse(item.starts_at) >= limaMidnight);
 }
 
 export function filterAndSortActivities(
@@ -26,13 +27,22 @@ export function filterAndSortActivities(
   filters: ActivityFilters,
   now = new Date(),
 ): ActivityListItem[] {
+  function sessionTime(activity: ActivityListItem) {
+    const dates = activity.dates.filter((d) => !d.deleted_at);
+    const upcoming = dates.filter((d) => Date.parse(d.ends_at ?? d.starts_at) > now.getTime()
+      && (!filters.date || Date.parse(d.starts_at) >= Date.parse(`${filters.date}T00:00:00-05:00`)));
+    return {
+      next: Math.min(...upcoming.map((d) => Date.parse(d.starts_at))),
+      last: Math.max(...dates.map((d) => Date.parse(d.ends_at ?? d.starts_at))),
+    };
+  }
   return activities
     .filter((activity) => isActivityWithinPublicWindow(activity.dates, now))
     .filter((activity) => !filters.query || matchesQuery(activity, filters.query))
     .filter((activity) => !filters.date || matchesDate(activity, filters.date))
     .sort((first, second) => {
-      const firstDate = getNextActivityDate(first.dates)?.starts_at ?? "9999";
-      const secondDate = getNextActivityDate(second.dates)?.starts_at ?? "9999";
-      return firstDate.localeCompare(secondDate);
+      const a = sessionTime(first);
+      const b = sessionTime(second);
+      return a.next - b.next || (a.next === Infinity ? b.last - a.last : 0) || first.id.localeCompare(second.id);
     });
 }

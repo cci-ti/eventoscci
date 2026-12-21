@@ -1,4 +1,5 @@
 import { checkDatabaseHealth } from "@/features/health/services/check-database-health";
+import { getOperationalAlerts } from "@/features/health/services/operational-health";
 import type { HealthResponse } from "@/features/health/types/health.types";
 import { logger } from "@/lib/observability/logger";
 
@@ -6,26 +7,18 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 export async function GET(): Promise<Response> {
-  let databaseHealthy = false;
-
-  try {
-    databaseHealthy = await checkDatabaseHealth();
-  } catch {
-    logger.error("health_check_configuration_failed");
-  }
-
-  const status = databaseHealthy ? "ok" : "degraded";
+  const [database, alerts] = await Promise.all([
+    checkDatabaseHealth().catch(() => false),
+    getOperationalAlerts(),
+  ]);
+  if (!database) logger.warn("health_check_database_failed");
+  const healthy = database && !alerts.length;
   const body: HealthResponse = {
-    checks: { database: status },
-    status,
+    status: healthy ? "ok" : "degraded",
     timestamp: new Date().toISOString(),
-    version: process.env.APP_VERSION ?? process.env.VERCEL_GIT_COMMIT_SHA ?? "local",
   };
-
-  if (!databaseHealthy) logger.warn("health_check_degraded", { database: status });
-
   return Response.json(body, {
     headers: { "Cache-Control": "no-store" },
-    status: databaseHealthy ? 200 : 503,
+    status: healthy ? 200 : 503,
   });
 }

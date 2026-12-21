@@ -1,8 +1,9 @@
-import { loadEnvConfig } from "@next/env";
+import { validateProductionSite } from "../src/lib/env/site-links";
 
 import type { ProductionVariable } from "./types/production-check.types";
 
-loadEnvConfig(process.cwd());
+// Only use variables supplied by the deployment, never a developer's .env.
+if (process.argv.includes("--vercel") && process.env.VERCEL_ENV === "preview") process.exit(0);
 
 const VARIABLES: ProductionVariable[] = [
   { kind: "public", name: "NEXT_PUBLIC_SUPABASE_URL", url: true },
@@ -25,6 +26,9 @@ function validateVariable(variable: ProductionVariable): string | null {
   if (variable.url) {
     try {
       const url = new URL(value);
+      if (variable.name === "NEXT_PUBLIC_SITE_URL" && !validateProductionSite(value)) {
+        return "NEXT_PUBLIC_SITE_URL requiere el dominio HTTPS público sin ruta, consulta ni credenciales";
+      }
       if (url.protocol !== "https:") return `${variable.name}: debe usar HTTPS`;
     } catch {
       return `${variable.name}: URL inválida`;
@@ -35,11 +39,15 @@ function validateVariable(variable: ProductionVariable): string | null {
   return null;
 }
 
+function sameValue(first?: string, second?: string): boolean {
+  return Boolean(first?.trim()) && first?.trim() === second?.trim();
+}
+
 const errors = VARIABLES.map(validateVariable).filter((error): error is string => Boolean(error));
-if (process.env.SUPABASE_SERVICE_ROLE_KEY === process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY) {
+if (sameValue(process.env.SUPABASE_SERVICE_ROLE_KEY, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY)) {
   errors.push("Las claves pública y service_role no pueden ser iguales");
 }
-if (process.env.NOTIFICATION_CRON_SECRET === process.env.N8N_WEBHOOK_SECRET) {
+if (sameValue(process.env.NOTIFICATION_CRON_SECRET, process.env.N8N_WEBHOOK_SECRET)) {
   errors.push("NOTIFICATION_CRON_SECRET y N8N_WEBHOOK_SECRET deben ser diferentes");
 }
 

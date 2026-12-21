@@ -22,12 +22,16 @@ insert into public.activity_dates(activity_id,starts_at,ends_at) values
  ('28000000-0000-4000-8000-000000000001',now()-interval '1 hour',now()+interval '1 hour'),
  ('28000000-0000-4000-8000-000000000003',now()-interval '2 days',now()-interval '1 day'),
  ('28000000-0000-4000-8000-000000000003',now()+interval '2 days',null);
+set local role authenticated;
+select set_config('request.jwt.claim.sub','28000000-0000-4000-8000-000000000040',true);
 select is((select is_operational_upcoming from public.activity_participation_summary where activity_id='28000000-0000-4000-8000-000000000001'),true,'event in progress remains operational');
 select is((select next_date is null from public.activity_participation_summary where activity_id='28000000-0000-4000-8000-000000000001'),true,'next_date keeps its original meaning');
 select is((select operational_ends_at from public.activity_participation_summary where activity_id='28000000-0000-4000-8000-000000000003'),
   (((now()+interval '2 days') at time zone 'America/Lima')::date+1)::timestamp at time zone 'America/Lima','missing end uses next Lima midnight');
 select is((select is_operational_upcoming from public.activity_participation_summary where activity_id='28000000-0000-4000-8000-000000000002'),false,'no dates is not upcoming');
 
+reset role;
+select set_config('request.jwt.claim.sub','',true);
 set local role anon;
 select public.register_activity('28000000-0000-4000-8000-000000000001',
  '{"document_type":"dni","document_number":"28100001","first_names":"Ana","last_names":"Pagos","email":"ana28@example.test","phone":"928000001","job_title":"Gerente","registration_type":"general","request_certificate":true,"company":"Organización de prueba","ruc":"20123456789"}'::jsonb);
@@ -118,6 +122,8 @@ select 'event','Carga global '||n,'carga-global-28-'||n,'Prueba','in_person',tru
 select is((select pending from public.participation_global_metrics),(select sum(payment_pending_seats) from public.activity_participation_summary),'global metrics aggregate all activities');
 
 update public.activities set status='finished' where id='28000000-0000-4000-8000-000000000001';
+set local role authenticated;
+select set_config('request.jwt.claim.sub','28000000-0000-4000-8000-000000000040',true);
 select is((select is_operational_upcoming from public.activity_participation_summary where activity_id='28000000-0000-4000-8000-000000000001'),false,'finished activities not upcoming');
 select ok((select payment_pending_requests>0 from public.activity_participation_summary where activity_id='28000000-0000-4000-8000-000000000001'),'finished activity retains payable balance');
 -- Recreate a valid final session at the exact current instant.

@@ -1,6 +1,6 @@
 begin;
 
-select plan(42);
+select plan(43);
 
 select ok(to_regprocedure('public.handle_campus_user_registration()') is not null, 'campus registration trigger function exists');
 select ok(exists (select 1 from pg_trigger where tgname = 'on_campus_auth_user_created' and not tgisinternal), 'auth user trigger exists');
@@ -105,7 +105,8 @@ select cmp_ok((select count(*) from public.user_accounts), '>=', 4::bigint, 'adm
 reset role;
 set local role authenticated;
 select set_config('request.jwt.claim.sub', '86000000-0000-4000-8000-000000000007', true);
-select is(public.is_active_admin(), true, 'operator is recognized as an internal user');
+select is(public.has_internal_session(), true, 'operator has an internal session');
+select is(public.is_active_admin(), false, 'operator cannot use global administrator access');
 
 reset role;
 select * from finish(true);

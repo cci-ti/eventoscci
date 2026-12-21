@@ -22,6 +22,12 @@ export default async function CatalogsPage() {
         title="Catálogos"
       />
       <div className="grid gap-5 sm:grid-cols-2">
+        {account?.role === "administrator" ? (
+          <Link className="rounded-3xl border border-cci-100 bg-white p-6 shadow-sm hover:border-cci-300" href="/admin/catalogos/imagenes">
+            <Heading level={3}>Imágenes sin referencias</Heading>
+            <Text className="mt-2" size="sm">Consulta los archivos temporales e históricos y su conservación.</Text>
+          </Link>
+        ) : null}
         {CATALOG_KINDS.map((kind) => (
           <Link
             className="group rounded-3xl border border-cci-100 bg-white p-6 shadow-sm transition hover:-translate-y-1 hover:border-cci-300 hover:shadow-lg"

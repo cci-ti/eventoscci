@@ -1,3 +1,4 @@
+import type { ResultDetails } from "@/features/registrations/queries/get-result-details";
 import type { ActivityPricingConfig } from "@/features/activities/types/activity-pricing.types";
 import type { PrivacyInput } from "@/features/privacy/types/privacy.types";
 import type { ActivityRegistrationContext } from "@/features/registrations/types/registration.types";
@@ -60,6 +61,7 @@ export interface MemberGroupAttendeeResult {
 }
 
 export interface MemberGroupResult {
+  details?: ResultDetails;
   activity_slug: string;
   activity_title: string;
   activity_type: "event";

@@ -4,6 +4,7 @@ import { REGISTRATION_PAGE_SIZE } from "@/features/registrations/constants/regis
 import { registrationSuggestionItemSchema } from "@/features/registrations/schemas/registration-suggestion.schema";
 import type { RegistrationSuggestionFilters, RegistrationSuggestionItem, RegistrationSuggestionPage } from "@/features/registrations/types/registration-suggestion.types";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { readExportRows } from "@/utils/export-pages";
 import { escapePostgrestSearch } from "@/utils/postgrest-search";
 
 const SUGGESTION_SELECT = `
@@ -46,7 +47,7 @@ export async function getRegistrationSuggestions(filters: RegistrationSuggestion
     .not("future_topics_suggestion", "is", null)
     .neq("activity.status", "archived")
     .is("person.deleted_at", null)
-    .order("created_at", { ascending: false });
+    .order("created_at", { ascending: false }).order("id");
   query = applyFilters(query, filters);
   const { count, data, error } = await query.range(from, from + REGISTRATION_PAGE_SIZE - 1);
   if (error) throw new Error("No fue posible consultar las sugerencias.", { cause: error });
@@ -56,15 +57,14 @@ export async function getRegistrationSuggestions(filters: RegistrationSuggestion
 
 export async function getRegistrationSuggestionsForExport(filters: Omit<RegistrationSuggestionFilters, "page">): Promise<RegistrationSuggestionItem[]> {
   const client = await createServerSupabaseClient();
-  let query = client.from("registrations").select(SUGGESTION_SELECT)
-    .is("deleted_at", null)
-    .not("future_topics_suggestion", "is", null)
-    .neq("activity.status", "archived")
-    .is("person.deleted_at", null)
-    .order("created_at", { ascending: false })
-    .limit(5000);
-  query = applyFilters(query, filters);
-  const { data, error } = await query;
-  if (error) throw new Error("No fue posible exportar las sugerencias.", { cause: error });
-  return parseItems(data ?? []);
+  const rows = await readExportRows((from, to) => {
+    const query = client.from("registrations").select(SUGGESTION_SELECT, { count: "exact" })
+      .is("deleted_at", null)
+      .not("future_topics_suggestion", "is", null)
+      .neq("activity.status", "archived")
+      .is("person.deleted_at", null)
+      .order("created_at", { ascending: false }).order("id");
+    return applyFilters(query, filters).range(from, to);
+  });
+  return parseItems(rows);
 }

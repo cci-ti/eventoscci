@@ -26,20 +26,17 @@ Todas son exclusivas del servidor. `N8N_WEBHOOK_SECRET` se envía a n8n mediante
 
 n8n debe responder con un estado HTTP `2xx` únicamente cuando Gmail haya enviado el mensaje. Una respuesta distinta registra la notificación como fallida. Las entregas transaccionales conservan el reintento manual; los recordatorios programados aplican el reintento automático descrito más abajo.
 
-## Entrega inmediata
+## Procesamiento en segundo plano
 
-Cada operación que crea una notificación llama inmediatamente al webhook después de confirmar el cambio en Supabase:
+Al confirmar una inscripción individual o grupal, un pago, una asistencia o una emisión, la aplicación responde sin esperar a n8n. Después de la respuesta, procesa hasta 20 avisos pendientes por lote, con un máximo de cinco entregas simultáneas por proceso. Cada entrega comprueba la versión de la fila al reclamarla. El estado de la operación y el del correo se consultan por separado.
 
-- registro gratuito o preinscripción pagada;
-- confirmación administrativa de una inscripción pagada;
-- emisión de certificado de actividad;
-- emisión de certificado de curso.
-- oferta única de certificado opcional después de registrar asistencia;
-- aviso interno al responsable cuando una persona solicita un certificado opcional.
+Aplicar primero la migración `202612170003_background_outbox.sql`. Los avisos anteriores quedan fuera del nuevo procesamiento automático. Mantener programado `POST /api/internal/notifications/process`, autenticado con `NOTIFICATION_CRON_SECRET`, para continuar los lotes y recuperar trabajo pendiente aunque se interrumpa la petición original. Los correos fallidos continúan bajo revisión y reintento manual.
 
-Los correos transaccionales continúan enviándose inmediatamente. Los recordatorios virtuales se programan en `notification_outbox` con `next_attempt_at` y se procesan mediante `POST /api/internal/notifications/process`, autenticado con `NOTIFICATION_CRON_SECRET`.
+El procesador también identifica correos inmediatos que llevan al menos 15 minutos en `processing`. Los pasa a revisión sin reenviarlos y devuelve el número de casos nuevos en `review`. Para evitar duplicados, los errores de red, las esperas agotadas y las respuestas HTTP 408 o 5xx de esos envíos se tratan como entregas inciertas. Internamente quedan en `failed` con `next_attempt_at = infinity`, fuera del procesamiento automático. Los recordatorios virtuales mantienen su propio ciclo de reintentos.
 
-El procesador reclama exclusivamente `activity_virtual_session_reminder`, en lotes de 20. Recupera filas que lleven más de 15 minutos en `processing`, aplica hasta cinco intentos con espera incremental y nunca envía recordatorios de sesiones que ya comenzaron. Antes de reclamar el lote, marca esos recordatorios vencidos como `cancelled` y conserva el motivo en el historial administrativo. La respuesta incluye `cancelled`, `claimed`, `sent` y `failed`. Los demás correos conservan el envío inmediato y su reintento manual desde `/admin/notificaciones`.
+En **Notificaciones → Por verificar**, buscar el identificador mostrado en las ejecuciones de n8n y contrastar el resultado del nodo de correo con la bandeja de enviados. Si está entregado, registrar «Envío confirmado». Si hay evidencia de que no se envió, elegir «No enviado, habilitar reintento» y usar «Reintentar» posteriormente. Si no hay certeza, dejarlo en revisión. La verificación requiere un administrador, registra la decisión y no envía correos. La hora registrada al confirmar manualmente corresponde a la verificación. El panel también permite revisar casos vencidos si el programador está detenido.
+
+La tarea específica de recordatorios reclama exclusivamente `activity_virtual_session_reminder`, en lotes de 20. Recupera filas que lleven más de 15 minutos en `processing`, aplica hasta cinco intentos con espera incremental y nunca envía recordatorios de sesiones que ya comenzaron. Antes de reclamar el lote, marca esos recordatorios vencidos como `cancelled` y conserva el motivo en el historial administrativo. La respuesta incluye `cancelled`, `claimed`, `sent` y `failed`. Los demás correos admiten reintento manual desde `/admin/notificaciones`.
 
 La notificación `course_certificate_issued` se encola únicamente después de que el PDF quedó
 almacenado. Un error del webhook nunca revierte la matrícula completada ni el certificado emitido.

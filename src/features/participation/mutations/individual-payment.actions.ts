@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { requireAdmin } from "@/features/auth/services/admin-session";
-import { deliverNotificationImmediately } from "@/features/notifications/services/process-notifications";
+import { scheduleNotificationDelivery } from "@/features/notifications/services/process-notifications";
 import type { IndividualPaymentInput } from "@/features/participation/types/payment.types";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
@@ -25,12 +25,9 @@ export async function verifyIndividualPaymentAction(input: IndividualPaymentInpu
     : "No se pudo validar el pago. Puedes reintentar sin duplicarlo." };
   const result = z.object({ replayed: z.boolean() }).safeParse(data);
   if (!result.success) return { success: false, message: "Actualiza la página para comprobar el resultado guardado." };
-  let delivered = true;
-  if (!result.data.replayed) delivered = await deliverNotificationImmediately({
-    eventType: "activity_paid_registration_confirmed", relatedEntityId: input.registrationId, relatedEntityType: "registration",
-  });
+  if (!result.data.replayed) scheduleNotificationDelivery();
   revalidatePath("/admin/inscripciones", "layout");
   revalidatePath("/admin/participantes");
   return { success: true, message: result.data.replayed ? "Este pago ya estaba registrado."
-    : delivered ? "Pago registrado e inscripción confirmada." : "Pago registrado. El correo quedó pendiente de reintento en Notificaciones." };
+    : "Pago registrado e inscripción confirmada. El envío del correo se consulta en Notificaciones." };
 }

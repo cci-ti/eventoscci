@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+import { OperationalDashboard } from "@/features/participation/components/OperationalDashboard";
 import Link from "next/link";
 
 import { Heading } from "@/components/atoms/Heading";
@@ -17,6 +19,9 @@ export default async function AdminPage() {
         <div className="[&_h1]:text-white [&_p]:text-white/65"><SectionHeading description="Crea, publica y administra toda la experiencia de eventos y formación desde un mismo lugar." eyebrow="Panel interno" title="Gestión CCI" /></div>
       </header>
       {!isAdministrator && !contacts.length ? <p className="rounded-2xl border border-cci-200 bg-white p-5 text-sm">Tu cuenta aún no tiene un contacto de atención activo. Pide a un administrador completo que lo vincule para poder gestionar actividades.</p> : null}
+      <Suspense fallback={<p role="status">Consultando pendientes…</p>}>
+        <OperationalDashboard administrator={isAdministrator} />
+      </Suspense>
       <div className="mt-8 grid gap-5 md:grid-cols-2 xl:grid-cols-3">
         <Link className="rounded-3xl border border-cci-100 bg-white p-6 shadow-sm transition hover:-translate-y-1 hover:border-cci-200 hover:shadow-lg" href={ROUTES.adminEvents}>
           <Heading level={3}>Eventos</Heading>

@@ -22,7 +22,7 @@ Los previews de Vercel deben apuntar a un Supabase de pruebas. Solo el ambiente 
 | `NOTIFICATION_CRON_SECRET` | Secreta | Production | Autenticación del scheduler de recordatorios virtuales |
 | `APP_VERSION` | Interna/opcional | Production | Identificación explícita en logs |
 
-Ejecutar `yarn production:check` con el entorno productivo descargado mediante Vercel CLI antes de promover el despliegue. Nunca copiar `SUPABASE_SERVICE_ROLE_KEY` a una variable `NEXT_PUBLIC_*`.
+El comando de compilación de Vercel ejecuta el control de producción antes de compilar, salvo en Preview. Para repetirlo, ejecutar `yarn production:check` con las variables del destino inyectadas en el proceso. El control no lee el archivo local `.env` y verifica el dominio HTTPS de los enlaces de recuperación y QR. Nunca copiar `SUPABASE_SERVICE_ROLE_KEY` a una variable `NEXT_PUBLIC_*`.
 
 ## Preparación de Supabase
 
@@ -31,7 +31,7 @@ Ejecutar `yarn production:check` con el entorno productivo descargado mediante V
 3. Aplicar solo migraciones con `yarn db:push`; no usar `--include-seed`.
 4. Ejecutar `yarn db:seed:production` una vez, tras revisar las categorías.
 5. Regenerar tipos con `yarn types:db:linked` y confirmar que no existe una diferencia inesperada.
-6. Ejecutar `yarn db:test:linked`.
+6. Comprobar el resultado de `yarn release:check` en CI. La suite completa de pgTAP se ejecuta en Supabase efímero.
 
 `supabase/seed.sql` es exclusivamente local y contiene datos demostrativos. `supabase/seed.production.sql` no crea usuarios, personas, actividades ni credenciales.
 

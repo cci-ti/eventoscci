@@ -70,10 +70,7 @@ export async function saveCourseAction(
         logSupabaseError("course_banner_link_failed", updateError, { courseId });
         throw new Error("El curso se guardó, pero la portada no pudo asociarse. Puedes volver a cargarla al editarlo.");
       }
-      if (parsed.data.banner_path && parsed.data.banner_path !== bannerPath) {
-        const { error: cleanupError } = await client.storage.from(COURSE_BANNER_BUCKET).remove([parsed.data.banner_path]);
-        if (cleanupError) logSupabaseError("course_old_banner_cleanup_failed", cleanupError, { courseId });
-      }
+      // Cached pages can still reference the old image. Review it in the inventory.
     } catch (uploadError) {
       if (bannerPath) await client.storage.from(COURSE_BANNER_BUCKET).remove([bannerPath]);
       // The course RPC succeeded even if its media failed; expire public data too.

@@ -212,6 +212,7 @@ export interface CertificateDocumentInput {
   academicHours: number | null;
   accessUrl: string;
   backgroundBytes?: Uint8Array;
+  designRefresh?: boolean;
   certificateCode: string;
   certificateType: CertificateType;
   condition: string | null;

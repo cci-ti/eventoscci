@@ -13,6 +13,9 @@ import type {
   RegistrationAdminPage,
 } from "@/features/registrations/types/registration.types";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { z } from "zod";
+import { escapePostgrestSearch } from "@/utils/postgrest-search";
+import { readExportRows } from "@/utils/export-pages";
 
 const REGISTRATION_ADMIN_SELECT = `
   id,
@@ -82,18 +85,19 @@ async function attachCertificateActorNames(
     }));
   }
 
-  const { data, error } = await client
-    .from("user_accounts")
-    .select("user_id, person:people!inner(first_names, last_names)")
-    .in("user_id", actorIds)
-    .is("deleted_at", null)
-    .is("person.deleted_at", null);
-  if (error) throw new Error("No fue posible identificar a los responsables del certificado.", { cause: error });
-
-  const actorNames = new Map((data ?? []).map((account) => [
-    account.user_id,
-    `${account.person.first_names} ${account.person.last_names}`,
-  ]));
+  const actorNames = new Map<string, string>();
+  for (let start = 0; start < actorIds.length; start += 100) {
+    const { data, error } = await client
+      .from("user_accounts")
+      .select("user_id, person:people!inner(first_names, last_names)")
+      .in("user_id", actorIds.slice(start, start + 100))
+      .is("deleted_at", null)
+      .is("person.deleted_at", null);
+    if (error) throw new Error("No fue posible identificar a los responsables del certificado.", { cause: error });
+    for (const account of data) {
+      actorNames.set(account.user_id, `${account.person.first_names} ${account.person.last_names}`);
+    }
+  }
   return items.map((item) => ({
     ...item,
     certificatePaymentVerifiedByName: item.certificate_payment_verified_by
@@ -143,43 +147,55 @@ export async function getActivityRegistrations(
   };
 }
 
-export async function getRegistrationActivityOptions(): Promise<RegistrationActivityOption[]> {
+export async function getRegistrationActivityOptions(
+  params: Record<string, string | string[] | undefined>, selectedId?: string,
+) {
   const account = await requireAdmin();
   const contactIds = account.role === "operator" ? (await getInternalActivityContacts()).map(({ id }) => id) : null;
-  if (contactIds?.length === 0) return [];
+  const term = typeof params.buscar_actividad === "string" ? params.buscar_actividad.trim().slice(0, 100) : "";
+  const status = z.enum(["published", "draft", "finished", "cancelled"]).safeParse(params.estado_actividad).data;
+  const page = z.coerce.number().int().min(1).max(1000000).safeParse(params.pag_actividad).data ?? 1;
+  const size = 30;
+  const from = (page - 1) * size;
+  const items: RegistrationActivityOption[] = [];
+  if (contactIds?.length === 0) return { items, term, page, status, total: 0, pages: 1 };
   const client = await createServerSupabaseClient();
-  const query = client
-    .from("activities")
-    .select("id, title, type")
-    .is("deleted_at", null)
-    .neq("status", "archived")
-    .order("title")
-    .limit(500);
-  if (contactIds) query.in("contact_id", contactIds);
-  const { data, error } = await query;
-  if (error) throw new Error("No fue posible consultar las actividades.", { cause: error });
-  return data ?? [];
+  function permitted() {
+    const query = client.from("activities").select("id, title, type", { count: "exact" })
+      .is("deleted_at", null).neq("status", "archived");
+    if (contactIds) query.in("contact_id", contactIds);
+    return query;
+  }
+  const query = permitted();
+  if (term) query.ilike("title", "%" + escapePostgrestSearch(term) + "%");
+  if (status) query.eq("status", status);
+  const { data, count, error } = await query.order("title").order("id").range(from, from + size - 1);
+  if (error && error.code !== "PGRST103") throw new Error("No fue posible consultar las actividades.", { cause: error });
+  items.push(...(data ?? []));
+  if (selectedId && z.uuid().safeParse(selectedId).success && !items.some((item) => item.id === selectedId)) {
+    const selected = await permitted().eq("id", selectedId).maybeSingle();
+    if (selected.error) throw new Error("No fue posible comprobar la actividad seleccionada.");
+    if (selected.data) items.unshift(selected.data);
+  }
+  return { items, term, page, status, total: count ?? 0, pages: Math.max(1, Math.ceil((count ?? 0) / size)) };
 }
 
 export async function getRegistrationsForExport(
   filters: Omit<RegistrationAdminFilters, "page">,
 ): Promise<RegistrationAdminItem[]> {
   const client = await createServerSupabaseClient();
-  let query = client
-    .from("admin_registration_records")
-    .select(REGISTRATION_ADMIN_SELECT)
-    .is("deleted_at", null)
-    .is("attendance.deleted_at", null)
-    .is("certificate.deleted_at", null)
-    .is("person.deleted_at", null)
-    .neq("activity.status", "archived")
-    .order("created_at", { ascending: false })
-    .limit(5000);
-
-  query = applyRegistrationFilters(query, filters);
-  const { data, error } = await query;
-  if (error) throw new Error("No fue posible preparar la exportación.", { cause: error });
-  return attachCertificateActorNames(client, parseAdminItems(data ?? []));
+  const rows = await readExportRows((from, to) => {
+    const query = client.from("admin_registration_records")
+      .select(REGISTRATION_ADMIN_SELECT, { count: "exact" })
+      .is("deleted_at", null)
+      .is("attendance.deleted_at", null)
+      .is("certificate.deleted_at", null)
+      .is("person.deleted_at", null)
+      .neq("activity.status", "archived")
+      .order("created_at", { ascending: false }).order("id");
+    return applyRegistrationFilters(query, filters).range(from, to);
+  });
+  return attachCertificateActorNames(client, parseAdminItems(rows));
 }
 
 export function getPendingRegistrations(

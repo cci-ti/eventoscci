@@ -2,7 +2,7 @@
 
 import { z } from "zod";
 
-import { deliverNotificationImmediatelyById } from "@/features/notifications/services/process-notifications";
+import { scheduleNotificationDelivery } from "@/features/notifications/services/process-notifications";
 import { certificateRequestRpcResultSchema } from "@/features/registrations/schemas/registration.schema";
 import type { CertificateRequestActionResult } from "@/features/registrations/types/certificate-request.types";
 import { getCertificateRequestWhatsAppUrl } from "@/features/registrations/utils/certificate-request-whatsapp";
@@ -53,7 +53,7 @@ export async function requestActivityCertificateAction(
   }
 
   if (result.data.notification_id) {
-    await deliverNotificationImmediatelyById(result.data.notification_id);
+    scheduleNotificationDelivery();
   }
 
   return { success: true, url };

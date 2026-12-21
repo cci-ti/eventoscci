@@ -6,7 +6,7 @@ import { z } from "zod";
 
 import { ROUTES } from "@/constants/routes";
 import { requireAdmin } from "@/features/auth/services/admin-session";
-import { deliverNotificationImmediately } from "@/features/notifications/services/process-notifications";
+import { scheduleNotificationDelivery } from "@/features/notifications/services/process-notifications";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { withAdminResult } from "@/utils/admin-return-url";
 
@@ -36,13 +36,8 @@ export async function confirmRegistrationAction(
 
   if (error) redirect(withAdminResult(returnTo, ROUTES.adminRegistrations, "error-confirmar"));
   const changed = didChange(data);
-  let notificationDelivered = true;
   if (changed) {
-    notificationDelivered = await deliverNotificationImmediately({
-      eventType: "activity_paid_registration_confirmed",
-      relatedEntityId: registrationId,
-      relatedEntityType: "registration",
-    });
+    scheduleNotificationDelivery();
   }
   revalidatePath(ROUTES.adminRegistrations);
   revalidatePath(ROUTES.adminPendingPayments);
@@ -51,7 +46,7 @@ export async function confirmRegistrationAction(
   redirect(withAdminResult(
     returnTo,
     ROUTES.adminRegistrations,
-    changed ? notificationDelivered ? "confirmada" : "confirmada-correo-fallido" : "ya-confirmada",
+    changed ? "confirmada" : "ya-confirmada",
   ));
 }
 

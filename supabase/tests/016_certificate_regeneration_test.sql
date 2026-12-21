@@ -129,6 +129,9 @@ select throws_ok(
 );
 
 select set_config('request.jwt.claim.sub', '89000000-0000-4000-8000-000000000002', true);
+insert into storage.objects(bucket_id,name)
+values ('certificates','issued/77000000-0000-4000-8000-000000000001/new.pdf');
+
 select lives_ok(
   $$select public.replace_certificate_document('77000000-0000-4000-8000-000000000001', '39000000-0000-4000-8000-000000000001', 'Nombre Correcto', 'issued/77000000-0000-4000-8000-000000000001/old.pdf', 'issued/77000000-0000-4000-8000-000000000001/new.pdf')$$,
   'operators can replace an issued certificate document'

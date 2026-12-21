@@ -60,6 +60,11 @@ update batch32_state set claim = public.claim_activity_certificate_batch_item(ba
 insert into batch32_results select is(claim->>'item_id', old_claim->>'item_id', 'expired lease reclaims same item') from batch32_state;
 insert into batch32_results select is(public.finish_activity_certificate_batch_item((old_claim->>'item_id')::uuid,
  (old_claim->>'lease_token')::uuid, 'issued'), false, 'expired worker cannot finish after new claim') from batch32_state;
+reset role;
+insert into storage.objects(bucket_id,name)
+select 'certificates', 'issued/' || id || '/' || (select claim->>'lease_token' from batch32_state) || '.pdf'
+from public.certificates where registration_id = '6b320000-0000-4000-8000-000000000002' and deleted_at is null;
+set local role authenticated;
 insert into batch32_results select is(public.finalize_activity_certificate_batch_item(
  (select (claim->>'item_id')::uuid from batch32_state), (select (claim->>'lease_token')::uuid from batch32_state),
  (select id from public.certificates where registration_id = '6b320000-0000-4000-8000-000000000002' and deleted_at is null),
@@ -124,5 +129,6 @@ do $$ begin
     or exists (select 1 from batch32_results where result not like 'ok %')
   then raise exception 'RESUMABLE_CERTIFICATE_BATCH_TEST_FAILED'; end if;
 end $$;
+select result from batch32_results order by split_part(result, ' ', 2)::integer;
 select * from finish();
 rollback;

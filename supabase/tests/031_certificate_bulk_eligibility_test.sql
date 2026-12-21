@@ -67,5 +67,6 @@ begin
   then raise exception 'CERTIFICATE_BULK_TEST_FAILED'; end if;
 end;
 $$;
+select result from certificate_bulk_check_results order by split_part(result, ' ', 2)::integer;
 select * from finish();
 rollback;

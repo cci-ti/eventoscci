@@ -23,7 +23,7 @@ const allowedEvents = new Set([
 if (!allowedEvents.has(eventType)) throw new Error(`Evento no soportado: ${eventType ?? "vacío"}`);
 if (typeof notificationId !== "string" || !notificationId) throw new Error("notification_id es obligatorio");
 if (typeof recipientEmail !== "string" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipientEmail)) {
-  throw new Error("recipient_email no es válido"); a
+  throw new Error("recipient_email no es válido");
 }
 
 const escapeHtml = (value) => String(value ?? "")

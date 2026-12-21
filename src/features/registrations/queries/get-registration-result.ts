@@ -1,5 +1,7 @@
 import "server-only";
 
+import { getResultDetails } from "@/features/registrations/queries/get-result-details";
+
 import { publicRegistrationResultSchema } from "@/features/registrations/schemas/registration.schema";
 import type { PublicRegistrationResult } from "@/features/registrations/types/registration.types";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
@@ -25,5 +27,8 @@ export async function getRegistrationResult(
   }
 
   const result = publicRegistrationResultSchema.safeParse(data);
-  return result.success ? result.data : null;
+  if (!result.success) return null;
+  const value = result.data;
+  if (value.status === "cancelled") return value;
+  return { ...value, details: await getResultDetails(value.activity_type, value.activity_slug) };
 }

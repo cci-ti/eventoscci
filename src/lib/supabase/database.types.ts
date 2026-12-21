@@ -2151,6 +2151,7 @@ export type Database = {
           created_at: string
           deleted_at: string | null
           deleted_by: string | null
+          dispatch_after_commit: boolean
           event_type: string
           id: string
           last_error: string | null
@@ -2170,6 +2171,7 @@ export type Database = {
           created_at?: string
           deleted_at?: string | null
           deleted_by?: string | null
+          dispatch_after_commit?: boolean
           event_type: string
           id?: string
           last_error?: string | null
@@ -2188,6 +2190,7 @@ export type Database = {
           created_at?: string
           deleted_at?: string | null
           deleted_by?: string | null
+          dispatch_after_commit?: boolean
           event_type?: string
           id?: string
           last_error?: string | null
@@ -3897,6 +3900,19 @@ export type Database = {
         Args: { p_course_id: string }
         Returns: Json
       }
+      reserve_course_pdf: { Args: { p_certificate_id: string }; Returns: Json }
+      get_public_training_page: {
+        Args: {
+          p_category_id?: string
+          p_date?: string
+          p_is_free?: boolean
+          p_modality?: Database["public"]["Enums"]["activity_modality"]
+          p_page?: number
+          p_page_size?: number
+          p_query?: string
+        }
+        Returns: Json
+      }
       get_public_event_page: {
         Args: {
           p_category_id?: string
@@ -3990,6 +4006,26 @@ export type Database = {
       has_current_campus_privacy: {
         Args: Record<PropertyKey, never>
         Returns: boolean
+      }
+      get_work_queue: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      get_catalog_usage: {
+        Args: { p_kind: string; p_id: string }
+        Returns: Json
+      }
+      list_unreferenced_images: {
+        Args: { p_page?: number }
+        Returns: Json
+      }
+      get_operation_health: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      record_operational_signal: {
+        Args: { p_signal: string }
+        Returns: undefined
       }
       has_internal_session: {
         Args: Record<PropertyKey, never>

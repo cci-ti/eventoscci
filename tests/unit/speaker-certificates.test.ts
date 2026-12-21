@@ -4,6 +4,7 @@ import test from "node:test";
 import { decodePDFRawStream, PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream } from "pdf-lib";
 
 import { generateCertificatePdf } from "../../src/features/certificates/services/generate-certificate-pdf";
+import type { CertificateDocumentInput } from "../../src/features/certificates/types/certificate.types";
 import { speakerCertificateRecipientSchema } from "../../src/features/certificates/schemas/speaker-certificate.schema";
 import { certificateAccessCertificateRowSchema } from "../../src/features/certificates/schemas/certificate-access.schema";
 
@@ -81,6 +82,23 @@ test("el PDF de participación imprime el nombre en Charis y las horas lectivas 
   assert.match(runs.find((run) => run.text === "María Fernández")?.font ?? "", /^CharisSIL-Italic/);
   assert.match(runs.find((run) => run.text.includes("Análisis y evaluación financiera"))?.font ?? "", /^Inter-SemiBold/);
   assert.doesNotMatch(text, /ponente en|00 horas lectivas|de Reconocimiento/);
+});
+
+test("el cambio de diseño conserva la ausencia de horas en certificados históricos de participantes", async () => {
+  const participant: CertificateDocumentInput = {
+    academicHours: null, accessUrl: "https://example.test/certificados/test", certificateCode: "CCI-MUESTRA",
+    certificateType: "activity", recipientType: "participant", condition: "Participó", dateText: "02/09/2026",
+    participantName: "María Fernández", signers: [], title: "1er Encuentro Empresarial de Gestión del Talento Humano",
+  };
+  await assert.rejects(generateCertificatePdf(participant), /ACADEMIC_HOURS_REQUIRED/);
+  await assert.rejects(generateCertificatePdf({ ...participant, designRefresh: true, academicHours: 0 }), /ACADEMIC_HOURS_REQUIRED/);
+  for (const recognition of ["", "{{condicion}} en {{titulo}}."]) {
+    const pdf = await PDFDocument.load(await generateCertificatePdf({ ...participant, designRefresh: true, recognition }));
+    const text = readEmbeddedTextRuns(pdf).map((run) => run.text).join(" ").replace(/\s+/g, " ");
+    assert.ok(text.includes(participant.participantName));
+    assert.ok(text.includes(`${participant.title}. Ica, 2 de septiembre del 2026.`));
+    assert.doesNotMatch(text, /duración|horas? lectivas?|horas? académicas?|NaN|null/);
+  }
 });
 
 test("valida roles y referencias antes de emitir", () => {

@@ -4,24 +4,18 @@ import { useEffect, useRef } from "react";
 
 import { usePathname } from "next/navigation";
 
-import { trackAnalyticsEvent } from "@/features/analytics/services/track-analytics-event.client";
-
-function getContentType(pathname: string): string | null {
-  if (/^\/eventos\/[^/]+$/.test(pathname)) return "event";
-  if (/^\/capacitaciones\/[^/]+$/.test(pathname)) return "training";
-  if (/^\/cursos\/[^/]+$/.test(pathname)) return "course";
-  return null;
-}
+import { trackAnalyticsEvent, trackPageView } from "@/features/analytics/services/track-analytics-event.client";
+import { publicAnalyticsPage } from "@/features/analytics/utils/public-analytics-page";
 
 export function AnalyticsPageTracker() {
   const pathname = usePathname();
   const lastPath = useRef<string | undefined>(undefined);
 
   useEffect(() => {
-    if (!window.gtag || lastPath.current === pathname) return;
+    if (lastPath.current === pathname || window.location.pathname !== pathname) return;
     lastPath.current = pathname;
-    window.gtag("event", "page_view", { page_location: window.location.href, page_path: pathname });
-    const contentType = getContentType(pathname);
+    trackPageView();
+    const contentType = publicAnalyticsPage(pathname)?.contentType;
     if (contentType) {
       trackAnalyticsEvent("content_viewed", { content_path: pathname, content_type: contentType });
     }

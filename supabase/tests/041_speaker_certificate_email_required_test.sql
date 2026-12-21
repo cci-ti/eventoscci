@@ -67,6 +67,10 @@ select throws_ok($$select public.finalize_speaker_certificate(id,'issued/'||id||
 select is((select file_path from public.certificates where id in(select id from h18_email_claim)),null::text,'blocked finalization leaves PDF pending');
 select is((select count(*) from public.notification_outbox where related_entity_id in(select id from h18_email_claim)),0::bigint,'blocked finalization does not queue notification');
 update public.speaker_private_details set email='actualizado@example.test' where speaker_id='d4100000-0000-4000-8000-000000000001';
+reset role;
+insert into storage.objects(bucket_id,name)
+select 'certificates','issued/'||id||'/'||token||'.pdf' from h18_email_claim;
+set local role authenticated;
 select lives_ok($$select public.finalize_speaker_certificate(id,'issued/'||id||'/'||token||'.pdf','https://example.test',token) from h18_email_claim$$,'restoring email allows finalization');
 select is((select recipient_email from public.notification_outbox where event_type='speaker_certificate_issued' and related_entity_id in(select id from h18_email_claim)),'actualizado@example.test'::text,'notification uses current email');
 select lives_ok($$select public.finalize_speaker_certificate(id,'issued/'||id||'/'||token||'.pdf','https://example.test',token) from h18_email_claim$$,'finalization remains idempotent');

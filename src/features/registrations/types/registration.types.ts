@@ -1,3 +1,4 @@
+import type { ResultDetails } from "@/features/registrations/queries/get-result-details";
 import type { ActivityCertificateMode } from "@/features/activities/types/activity-certificate.types";
 import type { ActivityPricingConfig } from "@/features/activities/types/activity-pricing.types";
 import type {
@@ -60,6 +61,7 @@ export interface RegistrationRpcResult {
 }
 
 export interface PublicRegistrationResult {
+  details?: ResultDetails;
   activity_modality: ActivityModality | null;
   activity_sessions: RegistrationActivitySession[];
   activity_slug: string;

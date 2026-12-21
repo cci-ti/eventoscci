@@ -1,4 +1,5 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "buildCommand": "node --import tsx scripts/production-check.ts --vercel && yarn build",
   "framework": "nextjs"
 }

@@ -8,7 +8,7 @@ export default async function RegistrationSuggestionsPage({ searchParams }: Regi
   const filters = await parseRegistrationSuggestionFilters(searchParams);
   const [data, activities] = await Promise.all([
     getRegistrationSuggestions(filters),
-    getRegistrationActivityOptions(),
+    getRegistrationActivityOptions(await searchParams, filters.activityId),
   ]);
   return <RegistrationSuggestionsTemplate activities={activities} data={data} filters={filters} />;
 }

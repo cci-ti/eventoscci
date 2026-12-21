@@ -12,6 +12,8 @@ const ALLOWED_PARAMETERS = new Set([
   "is_free",
   "participant_profile",
   "registration_type",
+  "registration_flow",
+  "rejection_stage",
 ]);
 
 export function buildSafeAnalyticsEvent(

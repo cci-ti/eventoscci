@@ -1,41 +1,46 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 import { COURSE_VIDEO_BUCKET } from "@/features/courses/constants/course.constants";
 import type { Lesson } from "@/features/courses/types/course.types";
 import { createBrowserSupabaseClient } from "@/lib/supabase/client";
 
-interface CourseVideoUrlState {
-  error?: string;
-  isLoading: boolean;
+interface VideoState {
+  path: string;
+  attempt: number;
   url?: string;
+  error?: string;
 }
 
-export function useCourseVideoUrl(lesson?: Lesson): CourseVideoUrlState {
-  const cache = useRef(new Map<string, string>());
-  const storagePath = lesson?.video_provider === "supabase" ? lesson.video_storage_path : null;
-  const [state, setState] = useState<CourseVideoUrlState & { path?: string }>({ isLoading: false });
-
+// Each visit requests a fresh signature under the current student's permissions.
+// Do not interrupt long, buffered playback by replacing the URL on a timer.
+export function useCourseVideoUrl(lesson?: Lesson) {
+  const path = lesson?.video_provider === "supabase" ? lesson.video_storage_path : null;
+  const [attempt, setAttempt] = useState(0);
+  const [state, setState] = useState<VideoState>();
   useEffect(() => {
-    if (!storagePath) return;
-    const cached = cache.current.get(storagePath);
-    if (cached) {
-      Promise.resolve().then(() => setState({ isLoading: false, path: storagePath, url: cached }));
-      return;
-    }
+    if (!path) return;
     let active = true;
-    const client = createBrowserSupabaseClient();
-    void client.storage.from(COURSE_VIDEO_BUCKET).createSignedUrl(storagePath, 3600).then(({ data, error }) => {
-      if (error || !data?.signedUrl) throw error ?? new Error("URL no disponible");
-      cache.current.set(storagePath, data.signedUrl);
-      if (active) setState({ isLoading: false, path: storagePath, url: data.signedUrl });
-    }).catch(() => {
-      if (active) setState({ error: "No fue posible abrir el video privado.", isLoading: false, path: storagePath });
-    });
+    async function sign(storagePath: string) {
+      try {
+        const client = createBrowserSupabaseClient();
+        const { data, error } = await client.storage.from(COURSE_VIDEO_BUCKET).createSignedUrl(storagePath, 3600);
+        if (error || !data?.signedUrl) throw new Error();
+        if (active) setState({ path: storagePath, attempt, url: data.signedUrl });
+      } catch {
+        if (active) setState({ path: storagePath, attempt, error: "No fue posible abrir el video privado." });
+      }
+    }
+    void sign(path);
     return () => { active = false; };
-  }, [storagePath]);
+  }, [path, attempt]);
 
-  if (!storagePath) return { isLoading: false };
-  return state.path === storagePath ? state : { isLoading: true };
+  if (!path) return { isLoading: false };
+  if (state?.path !== path || state.attempt !== attempt) return { isLoading: true };
+  return {
+    isLoading: false, url: state.url, error: state.error,
+    retry: () => setAttempt((value) => value + 1),
+    onError: () => setState({ path, attempt, error: "El enlace del video dejó de funcionar. Puedes solicitar uno nuevo." }),
+  };
 }

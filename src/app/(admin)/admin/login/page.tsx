@@ -1,3 +1,4 @@
+import { safeAdminRedirect } from "@/features/auth/utils/safe-auth-redirect";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -16,10 +17,9 @@ export const metadata: Metadata = {
 
 export default async function AdminLoginPage({ searchParams }: AuthPageProps) {
   const account = await getCurrentAccount();
-  if (account?.isActive) redirect(account.role === "student" ? ROUTES.campus : ROUTES.admin);
-
   const params = await searchParams;
-  const nextValue = typeof params.next === "string" ? params.next : ROUTES.admin;
+  const nextValue = safeAdminRedirect(typeof params.next === "string" ? params.next : undefined);
+  if (account?.isActive) redirect(account.role === "student" ? ROUTES.campus : nextValue);
   return (
     <AuthTemplate
       description="Acceso exclusivo para operadores y administradores autorizados. Las cuentas internas no se crean desde este portal."

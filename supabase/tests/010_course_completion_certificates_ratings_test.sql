@@ -177,20 +177,29 @@ select throws_ok(
 reset role;
 select is((select status from public.course_enrollments where id = '9a000000-0000-4000-8000-000000000003'), 'revoked'::public.course_enrollment_status, 'revoked status remains unchanged');
 select is((select count(*) from public.certificates where course_enrollment_id = '9a000000-0000-4000-8000-000000000003'), 0::bigint, 'revoked enrollment has no certificate');
+select is(has_function_privilege('authenticated', 'public.reserve_course_pdf(uuid)', 'execute'), false, 'students cannot reserve storage directly');
+set local role service_role;
+select set_config('test.reserved_pdf',public.reserve_course_pdf(current_setting('test.certificate_id')::uuid)->>'path',true);
+select is(public.reserve_course_pdf(current_setting('test.certificate_id')::uuid)->>'path',current_setting('test.reserved_pdf'),'concurrent callers share the reserved path');
+reset role;
+insert into storage.objects(bucket_id,name) values ('certificates',current_setting('test.reserved_pdf'));
+select is(public.reserve_course_pdf(current_setting('test.certificate_id')::uuid)->>'uploaded','true','an upload can be recovered after a timeout');
 
 set local role service_role;
 select set_config('request.jwt.claim.role', 'service_role', true);
 select lives_ok(
-  $$select public.finalize_course_certificate(nullif(current_setting('test.certificate_id'), '')::uuid, 'issued/test/course.pdf', 'https://example.test')$$,
+  $$select public.finalize_course_certificate(nullif(current_setting('test.certificate_id'), '')::uuid, current_setting('test.reserved_pdf'), 'https://example.test')$$,
   'service finalizes generated course PDF'
 );
+select is(public.reserve_course_pdf(current_setting('test.certificate_id')::uuid)->>'bound','true','a lost commit response can be reconciled');
 select lives_ok(
   $$select public.finalize_course_certificate(nullif(current_setting('test.certificate_id'), '')::uuid, 'issued/test/other.pdf', 'https://example.test')$$,
   'repeated PDF finalization is idempotent'
 );
 reset role;
-select is((select file_path from public.certificates where id::text = current_setting('test.certificate_id')), 'issued/test/course.pdf', 'first PDF path remains authoritative');
+select is((select file_path from public.certificates where id::text = current_setting('test.certificate_id')), current_setting('test.reserved_pdf'), 'first PDF path remains authoritative');
 select is((select count(*) from public.notification_outbox where related_entity_id::text = current_setting('test.certificate_id') and event_type = 'course_certificate_issued'), 1::bigint, 'course certificate notification is queued once');
+select ok((select dispatch_after_commit from public.notification_outbox where related_entity_id::text = current_setting('test.certificate_id') and event_type = 'course_certificate_issued'), 'new transactional mail is dispatched after commit');
 select ok((select payload ? 'certificate_url' from public.notification_outbox where related_entity_id::text = current_setting('test.certificate_id')), 'n8n payload includes certificate URL');
 
 set local role authenticated;

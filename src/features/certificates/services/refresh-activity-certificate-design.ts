@@ -28,7 +28,7 @@ async function refreshCertificate(client: SupabaseClient<Database>, activityId: 
   const assets = assetsByTemplate.get(assetKey) ?? await loadCertificateDocumentAssets(client, certificate);
   assetsByTemplate.set(assetKey, assets);
   const requestedPath = `issued/${id}/${certificate.certificate_code}-${crypto.randomUUID()}.pdf`;
-  const newPath = await storeCertificatePdf(client, certificate, getSiteUrl(), requestedPath, assets);
+  const newPath = await storeCertificatePdf(client, certificate, getSiteUrl(), requestedPath, assets, "design-refresh");
   const { data, error } = await client.rpc("replace_activity_certificate_design", {
     p_activity_id: activityId,
     p_certificate_id: id,

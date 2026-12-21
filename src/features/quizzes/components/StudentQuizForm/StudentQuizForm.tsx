@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 
 import { Button } from "@/components/atoms/Button";
 import { Spinner } from "@/components/atoms/Spinner";
@@ -23,14 +23,25 @@ export function StudentQuizForm({ initialAttempts, onAttemptSubmitted, quiz, ton
   const [isPending, setIsPending] = useState(false);
   const [result, setResult] = useState<QuizAttemptResult>();
 
+  const formRef = useRef<HTMLFormElement>(null);
+  const [showMissing, setShowMissing] = useState(false);
+  const missing = quiz.questions.filter((question) => !answers[question.id]);
+  function focusMissing() {
+    window.requestAnimationFrame(() => {
+      formRef.current?.querySelector<HTMLInputElement>('input[aria-describedby^="missing-"]')?.focus();
+    });
+  }
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (isPending) return;
-    if (Object.keys(answers).length !== quiz.questions.length) {
-      setError("Responde todas las preguntas antes de enviar el intento.");
+    setError(undefined);
+    if (missing.length) {
+      setShowMissing(true);
+      focusMissing();
       return;
     }
-    setError(undefined);
+    setShowMissing(false);
     setIsPending(true);
     try {
       const nextResult = await submitQuizAttempt(
@@ -59,14 +70,24 @@ export function StudentQuizForm({ initialAttempts, onAttemptSubmitted, quiz, ton
   return (
     <div className="space-y-8">
       {result ? <QuizResult result={result} tone={tone} /> : null}
-      <form className="space-y-6" onSubmit={handleSubmit}>
+      <form className="space-y-6" ref={formRef} onSubmit={handleSubmit}>
+        {showMissing && missing.length > 0 ? (
+          <div className="rounded-xl bg-rose-50 px-4 py-2 text-sm font-semibold text-rose-900">
+            <p role="alert">Preguntas sin responder ({missing.length}). Selecciona una opción en cada una.</p>
+            <button className="min-h-11 underline underline-offset-4" type="button" onClick={focusMissing}>Ir a la primera pregunta pendiente</button>
+          </div>
+        ) : null}
         {quiz.questions.map((question, index) => (
           <fieldset className={tone === "dark" ? "rounded-2xl border border-white/10 bg-[#171e1b] p-5" : "rounded-2xl border border-cci-100 bg-white p-5"} key={question.id}>
             <legend className={tone === "dark" ? "px-1 font-semibold text-white" : "px-1 font-semibold text-cci-950"}>{index + 1}. {question.prompt}</legend>
+            {showMissing && !answers[question.id] ? (
+              <p id={`missing-${question.id}`} className={tone === "dark" ? "text-amber-200" : "text-rose-800"}>Selecciona una respuesta.</p>
+            ) : null}
             <div className="mt-4 space-y-2">
               {question.options.map((option) => (
                 <label className={tone === "dark" ? "flex cursor-pointer items-start gap-3 rounded-xl border border-white/10 p-3 text-slate-300 hover:bg-white/5" : "flex cursor-pointer items-start gap-3 rounded-xl border border-cci-100 p-3 hover:bg-cci-50"} key={option.id}>
                   <input
+                    aria-describedby={showMissing && !answers[question.id] ? `missing-${question.id}` : undefined}
                     checked={answers[question.id] === option.id}
                     className="mt-1 size-4 accent-slate-950"
                     name={`question_${question.id}`}

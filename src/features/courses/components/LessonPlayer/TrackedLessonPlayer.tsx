@@ -17,6 +17,7 @@ export function TrackedLessonPlayer({
   initialProgress,
   lesson,
   onProgressChange,
+  onVideoError,
   signedStorageUrl,
 }: TrackedLessonPlayerProps) {
   const controller = useLessonProgress({
@@ -29,7 +30,7 @@ export function TrackedLessonPlayer({
   });
   const source = getLessonVideoSource(lesson, signedStorageUrl);
   const trackerProps = {
-    initialPositionSeconds: initialProgress?.last_position_seconds ?? 0,
+    initialPositionSeconds: controller.resumeAt,
     onEnded: controller.onEnded,
     onPause: controller.onPause,
     onPlay: controller.onPlay,
@@ -51,7 +52,7 @@ export function TrackedLessonPlayer({
       player = <VimeoLessonVideo {...trackerProps} videoId={videoId} />;
     }
   } else if (source?.kind === "native") {
-    player = <NativeLessonVideo {...trackerProps} sourceUrl={source.url} />;
+    player = <NativeLessonVideo {...trackerProps} onError={onVideoError} sourceUrl={source.url} />;
   }
 
   return (
@@ -67,9 +68,14 @@ export function TrackedLessonPlayer({
             isCompleted={controller.progress.isCompleted}
             progressPercent={controller.progress.progressPercent}
           />
-          <Text className="text-slate-400" size="sm">
-            {controller.isSaving ? "Guardando avance…" : "Avance sincronizado"}
-          </Text>
+          <div role="status" className="text-sm text-slate-300">
+            {controller.status === "error" ? (
+              <span className="text-amber-200">No se pudo guardar tu avance.{" "}
+                <button type="button" className="font-bold underline" onClick={() => void controller.retry()}>Reintentar</button>
+              </span>
+            ) : controller.status === "saving" ? "Guardando avance…"
+              : controller.status === "pending" ? "Avance pendiente de guardar" : "Avance sincronizado"}
+          </div>
         </div>
         <ProgressBar
           className="mt-3"
@@ -80,9 +86,6 @@ export function TrackedLessonPlayer({
         <Text className="mt-2 text-slate-400" size="sm">
           Avance general del curso: {Math.round(controller.progress.courseProgressPercent)}%
         </Text>
-        {controller.saveError ? (
-          <Text className="mt-3 text-amber-800" size="sm">{controller.saveError}</Text>
-        ) : null}
       </div>
     </div>
   );

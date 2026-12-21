@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import type {
   YouTubeLessonVideoProps,
@@ -22,7 +22,13 @@ export function YouTubeLessonVideo({
 }: YouTubeLessonVideoProps) {
   const containerRef = useRef<HTMLDivElement>(null);
 
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  // Progress refreshes must not replace an active player.
+  const playback = useEffectEvent(() => ({ initialPositionSeconds, onEnded, onPause, onPlay, onTimeChange }));
+
   useEffect(() => {
+    const resumeAt = playback().initialPositionSeconds;
     let player: YouTubePlayerInstance | null = null;
     let pollId: number | null = null;
     let disposed = false;
@@ -33,35 +39,40 @@ export function YouTubeLessonVideo({
       pollId = null;
     };
     const handleStateChange = (event: YouTubePlayerStateEvent) => {
+      if (disposed) return;
       const state = window.YT?.PlayerState;
       if (!state) return;
       if (event.data === state.PLAYING) {
-        onPlay();
+        playback().onPlay();
         stopPolling();
         pollId = window.setInterval(
-          () => onTimeChange(event.target.getCurrentTime()),
+          () => playback().onTimeChange(event.target.getCurrentTime()),
           YOUTUBE_PROGRESS_POLL_MS,
         );
       }
       if (event.data === state.PAUSED) {
-        onTimeChange(event.target.getCurrentTime());
+        playback().onTimeChange(event.target.getCurrentTime());
         stopPolling();
-        onPause();
+        playback().onPause();
       }
       if (event.data === state.ENDED) {
-        onTimeChange(event.target.getCurrentTime());
+        playback().onTimeChange(event.target.getCurrentTime());
         stopPolling();
-        onEnded();
+        playback().onEnded();
       }
     };
 
     void loadYouTubeApi().then((api) => {
       if (disposed || !containerRef.current) return;
-      player = new api.Player(containerRef.current, {
+      // YouTube replaces its target node with an iframe. Keep React's container intact.
+      const target = document.createElement("div");
+      containerRef.current.replaceChildren(target);
+      player = new api.Player(target, {
         events: {
+          onError: () => { if (!disposed) setFailed(true); },
           onReady: (event) => {
-            if (initialPositionSeconds > 0) {
-              event.target.seekTo(initialPositionSeconds, true);
+            if (!disposed && resumeAt > 0) {
+              event.target.seekTo(resumeAt, true);
             }
           },
           onStateChange: handleStateChange,
@@ -72,20 +83,24 @@ export function YouTubeLessonVideo({
         videoId,
         width: "100%",
       });
-    });
+    }).catch(() => { if (!disposed) setFailed(true); });
 
     return () => {
       disposed = true;
       stopPolling();
       player?.destroy();
     };
-  }, [initialPositionSeconds, onEnded, onPause, onPlay, onTimeChange, videoId]);
+  }, [attempt, videoId]);
 
   return (
-    <div
-      aria-label={title}
-      className="aspect-video overflow-hidden rounded-2xl bg-black"
-      ref={containerRef}
-    />
+    <>
+      <div aria-label={title} className="aspect-video overflow-hidden rounded-2xl bg-black" ref={containerRef} />
+      {failed ? (
+        <p className="text-amber-200" role="alert">
+          No se pudo cargar el video de YouTube.{" "}
+          <button className="underline" onClick={() => { setFailed(false); setAttempt((value) => value + 1); }} type="button">Reintentar</button>
+        </p>
+      ) : null}
+    </>
   );
 }

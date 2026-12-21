@@ -30,7 +30,10 @@ export function CourseContentTree({ lessons, modules, onSelect, selection }: Cou
               <div className="mt-1 space-y-1">
                 {moduleLessons.map((lesson, lessonIndex) => (
                   <button className={selected(selection, "lesson", lesson.id) ? "flex w-full items-center gap-2 rounded-xl bg-cci-100 px-3 py-2.5 text-left text-cci-950" : "flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-slate-600 hover:bg-white focus-visible:outline-2 focus-visible:outline-cci-600"} key={lesson.id} onClick={() => onSelect({ kind: "lesson", lessonId: lesson.id, moduleId: module.id })} type="button">
-                    <span aria-hidden="true" className="text-cci-600">▷</span><span className="min-w-0 flex-1 truncate text-sm">{moduleIndex + 1}.{lessonIndex + 1} {lesson.title}</span><span className="text-xs opacity-60">{formatLessonDuration(lesson.duration_seconds) ?? "—"}</span>
+                    <span aria-hidden="true" className="text-cci-600">▷</span><span className="min-w-0 flex-1 truncate text-sm">{moduleIndex + 1}.{lessonIndex + 1} {lesson.title}</span>
+                    {lesson.is_published && lesson.is_required && !lesson.duration_seconds
+                      ? <Badge variant="warning">Falta duración</Badge>
+                      : <span className="text-xs opacity-60">{formatLessonDuration(lesson.duration_seconds) ?? "—"}</span>}
                   </button>
                 ))}
                 <button className="w-full rounded-xl px-3 py-2 text-left text-sm font-semibold text-cci-700 hover:bg-white focus-visible:outline-2 focus-visible:outline-cci-600" onClick={() => onSelect({ kind: "new_lesson", moduleId: module.id })} type="button">+ Agregar clase</button>

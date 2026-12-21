@@ -2,9 +2,14 @@ import { getAdminSession } from "@/features/auth/services/admin-session";
 import { getRegistrationSuggestionsForExport } from "@/features/registrations/queries/get-registration-suggestions";
 import { registrationSuggestionsToTable } from "@/features/registrations/utils/registration-suggestions-export";
 import { parseRegistrationSuggestionFilters } from "@/features/registrations/utils/registration-suggestion-filters";
+import { completeExport } from "@/utils/export-pages";
 import { createXlsxResponse } from "@/utils/xlsx-export";
 
-export async function GET(request: Request): Promise<Response> {
+export function GET(request: Request): Promise<Response> {
+  return completeExport(() => exportReport(request));
+}
+
+async function exportReport(request: Request): Promise<Response> {
   const session = await getAdminSession();
   if (!session) return new Response("No autorizado", { status: 401 });
 

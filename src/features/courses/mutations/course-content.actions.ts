@@ -1,6 +1,8 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { normalizeVideoAssetId } from "@/features/courses/utils/video";
+import { PUBLIC_CACHE_TAGS } from "@/features/seo/constants/public-cache.constants";
+import { revalidatePath, updateTag } from "next/cache";
 
 import {
   deleteCourseContentSchema,
@@ -52,6 +54,7 @@ export async function saveModuleAction(
       }),
     };
   }
+  updateTag(PUBLIC_CACHE_TAGS.courses);
   revalidatePath(getAdminCourseContentRoute(parsed.data.courseId));
   return { message: "Módulo guardado correctamente.", success: true };
 }
@@ -86,7 +89,8 @@ export async function saveLessonAction(
     module_id: parsed.data.moduleId,
     sort_order: parsed.data.sortOrder,
     title: parsed.data.title,
-    video_asset_id: parsed.data.videoAssetId || null,
+    video_asset_id: ["youtube", "vimeo"].includes(parsed.data.videoProvider)
+      ? normalizeVideoAssetId(parsed.data.videoAssetId) : parsed.data.videoAssetId || null,
     video_provider: parsed.data.videoProvider,
     video_storage_path: parsed.data.videoStoragePath || null,
   };
@@ -103,6 +107,7 @@ export async function saveLessonAction(
       }),
     };
   }
+  updateTag(PUBLIC_CACHE_TAGS.courses);
   revalidatePath(getAdminCourseContentRoute(parsed.data.courseId));
   return { message: "Clase guardada correctamente.", success: true };
 }
@@ -120,6 +125,7 @@ async function softDeleteContent(
     deleted_by: account.userId,
   }).eq("id", parsed.id);
   if (error) throw new Error("No fue posible eliminar el contenido.", { cause: error });
+  updateTag(PUBLIC_CACHE_TAGS.courses);
   revalidatePath(getAdminCourseContentRoute(parsed.courseId));
 }
 

@@ -1,5 +1,8 @@
 import "server-only";
 
+import { after } from "next/server";
+import { createOutboxWorker, processOutboxBatch } from "@/features/notifications/utils/outbox-workers";
+
 import {
   NOTIFICATION_ERROR_MAX_LENGTH,
   NOTIFICATION_SCHEDULED_BATCH_SIZE,
@@ -8,15 +11,23 @@ import {
 } from "@/features/notifications/constants/notification.constants";
 import type {
   NotificationItem,
-  NotificationReference,
   ScheduledNotificationBatchResult,
 } from "@/features/notifications/types/notification.types";
+import { canClaimDelivery, REMINDER_EVENT, reviewUpdate, STALE_AFTER_MS } from "@/features/notifications/utils/delivery-review";
 import { getNotificationServerEnv } from "@/lib/env/server-env";
 import { logger } from "@/lib/observability/logger";
 import { createServiceRoleSupabaseClient } from "@/lib/supabase/service-role";
 
+class WebhookRejected extends Error {}
+
 async function deliverNotification(notification: NotificationItem): Promise<void> {
-  const { n8nWebhookSecret, n8nWebhookUrl } = getNotificationServerEnv();
+  let env;
+  try {
+    env = getNotificationServerEnv();
+  } catch {
+    throw new WebhookRejected("La configuración de entrega está incompleta.");
+  }
+  const { n8nWebhookSecret, n8nWebhookUrl } = env;
   const response = await fetch(n8nWebhookUrl, {
     body: JSON.stringify({
       event_type: notification.event_type,
@@ -31,7 +42,11 @@ async function deliverNotification(notification: NotificationItem): Promise<void
     method: "POST",
     signal: AbortSignal.timeout(NOTIFICATION_WEBHOOK_TIMEOUT_MS),
   });
-  if (!response.ok) throw new Error(`n8n respondió con estado ${response.status}.`);
+  if (!response.ok) {
+    const message = `n8n respondió con estado ${response.status}.`;
+    if (response.status >= 500 || response.status === 408) throw new Error(message);
+    throw new WebhookRejected(message);
+  }
 }
 
 function getErrorMessage(error: unknown): string {
@@ -39,15 +54,11 @@ function getErrorMessage(error: unknown): string {
   return "Error no especificado";
 }
 
-function isDeliverable(notification: NotificationItem): boolean {
-  return notification.status === "failed" || notification.status === "pending";
-}
-
 async function claimNotification(
   client: ReturnType<typeof createServiceRoleSupabaseClient>,
   notification: NotificationItem,
 ): Promise<NotificationItem | null> {
-  if (!isDeliverable(notification)) return null;
+  if (!canClaimDelivery(notification)) return null;
 
   const { data, error } = await client
     .from("notification_outbox")
@@ -60,6 +71,8 @@ async function claimNotification(
     .eq("id", notification.id)
     .eq("attempts", notification.attempts)
     .eq("status", notification.status)
+    .eq("updated_at", notification.updated_at)
+    .is("deleted_at", null)
     .select(NOTIFICATION_SELECT)
     .maybeSingle();
 
@@ -67,41 +80,35 @@ async function claimNotification(
   return data;
 }
 
-async function markNotificationAsSent(
+async function finishImmediateDelivery(
   client: ReturnType<typeof createServiceRoleSupabaseClient>,
-  notificationId: string,
+  notification: NotificationItem,
+  result: "sent" | "failed" | "review",
+  message?: string,
 ): Promise<void> {
-  const { error } = await client
-    .from("notification_outbox")
-    .update({
-      last_error: null,
+  // A late response must never overwrite cancellation or a newer attempt.
+  const { data, error } = await client.from("notification_outbox")
+    .update(result === "review" ? reviewUpdate : {
+      status: result,
+      last_error: message ?? null,
       next_attempt_at: null,
-      sent_at: new Date().toISOString(),
-      status: "sent",
+      sent_at: result === "sent" ? new Date().toISOString() : null,
     })
-    .eq("id", notificationId)
-    .eq("status", "processing");
-
-  if (error) throw new Error("No fue posible registrar la entrega.", { cause: error });
+    .eq("id", notification.id).eq("status", "processing")
+    .eq("attempts", notification.attempts).eq("updated_at", notification.updated_at)
+    .is("deleted_at", null).select("id").maybeSingle();
+  if (error || !data) throw new Error("No fue posible registrar la entrega.", { cause: error });
 }
 
-async function markNotificationAsFailed(
-  client: ReturnType<typeof createServiceRoleSupabaseClient>,
-  notificationId: string,
-  message: string,
-): Promise<boolean> {
-  const { error } = await client
-    .from("notification_outbox")
-    .update({
-      last_error: message,
-      next_attempt_at: null,
-      sent_at: null,
-      status: "failed",
-    })
-    .eq("id", notificationId)
-    .eq("status", "processing");
-
-  return error === null;
+async function recoverStaleDeliveries(client: ReturnType<typeof createServiceRoleSupabaseClient>) {
+  const cutoff = new Date(Date.now() - STALE_AFTER_MS).toISOString();
+  const { count, error } = await client.from("notification_outbox")
+    .update(reviewUpdate, { count: "exact" })
+    .eq("status", "processing").neq("event_type", REMINDER_EVENT)
+    .lte("updated_at", cutoff).is("deleted_at", null);
+  if (error) throw new Error("No se pudieron revisar los envíos interrumpidos.", { cause: error });
+  if (count) logger.warn("notifications_need_review", { count });
+  return count ?? 0;
 }
 
 async function deliverClaimedNotification(
@@ -112,17 +119,20 @@ async function deliverClaimedNotification(
     await deliverNotification(notification);
   } catch (deliveryError) {
     const message = getErrorMessage(deliveryError);
-    const persisted = await markNotificationAsFailed(client, notification.id, message);
+    // A timeout or broken connection cannot prove that n8n did not send it.
+    const result = deliveryError instanceof WebhookRejected || notification.event_type === REMINDER_EVENT
+      ? "failed" : "review";
+    await finishImmediateDelivery(client, notification, result, message);
     logger.warn("notification_immediate_delivery_failed", {
       eventType: notification.event_type,
       notificationId: notification.id,
-      persisted,
+      result,
     });
     return false;
   }
 
   try {
-    await markNotificationAsSent(client, notification.id);
+    await finishImmediateDelivery(client, notification, "sent");
   } catch (persistenceError) {
     logger.error("notification_delivery_status_failed", {
       error: getErrorMessage(persistenceError),
@@ -170,64 +180,32 @@ export async function deliverNotificationImmediatelyById(notificationId: string)
   }
 }
 
-export async function deliverNotificationImmediately(
-  reference: NotificationReference,
-): Promise<boolean> {
-  try {
-    const client = createServiceRoleSupabaseClient();
-    const { data, error } = await client
-      .from("notification_outbox")
-      .select(NOTIFICATION_SELECT)
-      .eq("event_type", reference.eventType)
-      .eq("related_entity_id", reference.relatedEntityId)
-      .eq("related_entity_type", reference.relatedEntityType)
-      .is("deleted_at", null)
-      .maybeSingle();
-    if (error) throw new Error("No fue posible consultar la notificación.", { cause: error });
-    return deliverCandidate(client, data);
-  } catch (error) {
-    logger.error("notification_immediate_delivery_unavailable", {
-      error: getErrorMessage(error),
-      eventType: reference.eventType,
-      relatedEntityId: reference.relatedEntityId,
-    });
-    return false;
-  }
-}
-
-export async function deliverActivityCertificateOffers(attendanceIds: string[]): Promise<boolean> {
-  if (!attendanceIds.length) return true;
-  try {
-    const client = createServiceRoleSupabaseClient();
-    const { data: attendance, error: attendanceError } = await client
-      .from("attendance")
-      .select("registration_id")
-      .in("id", attendanceIds);
-    if (attendanceError) throw new Error("No fue posible consultar las asistencias.", { cause: attendanceError });
-
-    const registrationIds = [...new Set((attendance ?? []).map((item) => item.registration_id))];
-    if (!registrationIds.length) return true;
-    const { data: notifications, error: notificationError } = await client
-      .from("notification_outbox")
-      .select("id")
-      .eq("event_type", "activity_certificate_offer")
-      .in("related_entity_id", registrationIds)
-      .in("status", ["failed", "pending"])
-      .is("deleted_at", null);
-    if (notificationError) throw new Error("No fue posible consultar las ofertas de certificado.", { cause: notificationError });
-
-    const results: boolean[] = [];
-    for (let index = 0; index < (notifications ?? []).length; index += 10) {
-      const chunk = (notifications ?? []).slice(index, index + 10);
-      results.push(...await Promise.all(chunk.map((notification) => (
-        deliverNotificationImmediatelyById(notification.id)
-      ))));
+export const processPendingNotifications = createOutboxWorker(async () => {
+  const client = createServiceRoleSupabaseClient();
+  const now = new Date().toISOString();
+  const { data, error } = await client.from("notification_outbox").select(NOTIFICATION_SELECT)
+    .eq("dispatch_after_commit", true).eq("status", "pending").neq("event_type", REMINDER_EVENT)
+    .is("deleted_at", null).or(`next_attempt_at.is.null,next_attempt_at.lte.${now}`)
+    .order("created_at").order("id").limit(NOTIFICATION_SCHEDULED_BATCH_SIZE);
+  if (error) throw new Error("No se pudo leer la bandeja de salida.");
+  await processOutboxBatch(data ?? [], async (item) => {
+    try {
+      await deliverCandidate(client, item);
+    } catch {
+      logger.error("notification_worker_failed", { notificationId: item.id });
     }
-    return results.every(Boolean);
-  } catch (error) {
-    logger.error("certificate_offer_delivery_unavailable", { error: getErrorMessage(error) });
-    return false;
-  }
+  });
+});
+
+export function scheduleNotificationDelivery() {
+  after(async () => {
+    try {
+      await processPendingNotifications();
+    } catch {
+      // A later cron invocation will find unclaimed rows in the durable outbox.
+      logger.error("notification_outbox_unavailable");
+    }
+  });
 }
 
 async function completeScheduledDelivery(
@@ -276,6 +254,11 @@ async function processScheduledNotification(
 
 export async function processDueVirtualReminders(): Promise<ScheduledNotificationBatchResult> {
   const client = createServiceRoleSupabaseClient();
+  const review = await recoverStaleDeliveries(client).catch(() => {
+    // Keep time-sensitive reminders running if the independent sweep fails.
+    logger.error("notification_review_sweep_failed");
+    return 0;
+  });
   const { data: cancelled, error: cancellationError } = await client.rpc(
     "cancel_expired_virtual_reminders",
   );
@@ -307,6 +290,7 @@ export async function processDueVirtualReminders(): Promise<ScheduledNotificatio
   });
   return {
     cancelled: cancelled ?? 0,
+    review,
     claimed: notifications.length,
     failed: notifications.length - sent,
     sent,

@@ -20,6 +20,7 @@ export interface YouTubePlayerStateEvent extends YouTubePlayerEvent {
 
 export interface YouTubePlayerOptions {
   events: {
+    onError: () => void;
     onReady: (event: YouTubePlayerEvent) => void;
     onStateChange: (event: YouTubePlayerStateEvent) => void;
   };

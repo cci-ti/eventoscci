@@ -40,32 +40,32 @@ export function getInstitutionalRecognition(input: CertificateDocumentInput, fon
   const preferred = compact ? 12 : dense ? 13 : 15;
   const wideWidth = compact ? 460 : SPEAKER_WIDTH;
   const title = input.title.trim();
+  const finalTitle = /[.!?…]$/.test(title) ? title : title.replace(/,+$/, "") + ".";
   if (input.recipientType === "speaker") {
     const role = input.condition?.trim() || "ponente";
     const recognition = `En reconocimiento a su valiosa participación como ${role.toLowerCase() === "ponente" ? "ponente" : role} en:`;
     return fitRuns([{ text: recognition, font: regular },
-      { text: /[.!?…]$/.test(title) ? title : title + ".", font: bold }], wideWidth, preferred);
+      { text: finalTitle, font: bold }], wideWidth, preferred);
   }
 
   const hours = input.academicHours;
-  if (hours === null) throw new Error("ACADEMIC_HOURS_REQUIRED");
-  const duration = `${HOURS_FORMAT.format(hours)} ${hours === 1 ? "hora lectiva" : "horas lectivas"}.`;
+  const duration = hours === null ? null : `${HOURS_FORMAT.format(hours)} ${hours === 1 ? "hora lectiva" : "horas lectivas"}.`;
   if (input.recognition?.trim()) {
     const recognition = resolveCertificateRecognition(input.recognition, input.condition?.trim() || "Participó", title);
     const body = fitRuns([{ text: recognition, font: regular }], wideWidth, preferred);
+    if (!duration) return body;
     return { size: body.size, lines: [...body.lines, [{ text: duration, font: regular }]] };
   }
 
   // Denser certificates need wider text lines to reserve room for the second signature row.
   const introduction = { text: "Por haber participado satisfactoriamente en:", font: regular };
-  const titleRun = { text: title.replace(/[.,]+$/, "") + ",", font: bold };
-  const length = { text: "con una duración de", font: regular };
-  const durationRun = { text: duration, font: regular };
-  if (compact) return fitRuns([introduction, titleRun, length, durationRun], wideWidth, preferred);
+  const titleRuns = [{ text: duration ? title.replace(/[.,]+$/, "") + "," : finalTitle, font: bold }];
+  if (duration) titleRuns.push({ text: "con una duración de", font: regular });
+  const durationRuns = duration ? [{ text: duration, font: regular }] : [];
+  if (compact) return fitRuns([introduction, ...titleRuns, ...durationRuns], wideWidth, preferred);
 
-  const body = fitRuns([titleRun, length], dense ? wideWidth : PARTICIPANT_WIDTH, preferred);
-  return {
-    size: body.size,
-    lines: [[introduction], ...body.lines, [durationRun]],
-  };
+  const body = fitRuns(titleRuns, dense ? wideWidth : PARTICIPANT_WIDTH, preferred);
+  const lines = [[introduction], ...body.lines];
+  if (durationRuns.length) lines.push(durationRuns);
+  return { size: body.size, lines };
 }
