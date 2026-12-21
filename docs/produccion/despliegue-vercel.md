@@ -15,7 +15,7 @@ Los previews de Vercel deben apuntar a un Supabase de pruebas. Solo el ambiente 
 |---|---|---|---|
 | `NEXT_PUBLIC_SUPABASE_URL` | Pública | Preview/Production con valores distintos | API de Supabase |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Pública | Preview/Production con valores distintos | Cliente con RLS |
-| `NEXT_PUBLIC_SITE_URL` | Pública | Production | URL HTTPS canónica |
+| `NEXT_PUBLIC_SITE_URL` | Pública | Production | [El script de compilación](../../scripts/vercel-build.sh) establece el origen HTTPS oficial antes de la validación y la compilación. Preview conserva su variable. |
 | `SUPABASE_SERVICE_ROLE_KEY` | Secreta | Production | PDF, Storage privado y entrega de notificaciones |
 | `N8N_WEBHOOK_URL` | Secreta | Production | Entrega de mensajes a n8n |
 | `N8N_WEBHOOK_SECRET` | Secreta | Production | Autenticación de webhook |
@@ -62,9 +62,9 @@ Importar el workflow de notificaciones, conectar la cuenta institucional de Gmai
 
 ## Despliegue
 
-1. Importar `ZecarlosF07/eventoscci` en Vercel y seleccionar Next.js.
+1. Usar el proyecto `eventoscci` del equipo `cci-tis-projects` en Vercel, vinculado a `cci-ti/eventoscci` en GitHub. La rama de producción es `main`.
 2. Configurar las variables por ambiente.
-3. Confirmar que el comando de instalación es `yarn install --frozen-lockfile` y el build es `yarn build`.
+3. Confirmar que el comando de instalación es `yarn install --frozen-lockfile` y el build usa `sh scripts/vercel-build.sh` según `vercel.json`. Para cambiar el dominio de producción, actualizar el script, la configuración de Auth y el dominio de Vercel en la misma entrega.
 4. Desplegar primero como Preview y ejecutar la revisión visual.
 5. Ejecutar `yarn release:check` localmente o en CI.
 6. Promover a Production.

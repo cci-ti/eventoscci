@@ -53,6 +53,9 @@ select lives_ok($$select public.finalize_activity_certificate('50000000-0000-400
 with changed as (update storage.objects set metadata='{"revision":"forbidden"}'
  where bucket_id='certificates' and name='issued/50000000-0000-4000-8000-000000000050/primary.pdf' returning 1)
 select is((select count(*) from changed),0::bigint,'operator cannot overwrite live PDF');
+-- Emulate the Storage API for these synthetic rows only. Keep RLS active
+-- for both users. The entire test is rolled back on the ephemeral instance.
+set local storage.allow_delete_query = 'true';
 with removed as (delete from storage.objects
  where bucket_id='certificates' and name='issued/50000000-0000-4000-8000-000000000050/primary.pdf' returning 1)
 select is((select count(*) from removed),0::bigint,'operator cannot delete live PDF');
@@ -65,6 +68,7 @@ select lives_ok($$insert into storage.objects(bucket_id,name) values
 with removed as (delete from storage.objects
  where bucket_id='certificates' and name='issued/50000000-0000-4000-8000-000000000050/detached.pdf' returning 1)
 select is((select count(*) from removed),1::bigint,'unattached attempt can be cleaned up');
+set local storage.allow_delete_query = 'false';
 select is((select count(*) from public.notification_outbox where related_entity_id='50000000-0000-4000-8000-000000000050'),
  1::bigint,'only valid finalization creates a notification');
 reset role;
