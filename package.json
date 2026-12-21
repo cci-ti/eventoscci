@@ -25,7 +25,7 @@
     "release:check": "node scripts/release-check.mjs",
     "test:web": "node --import tsx --test tests/integration/event-seo-rendering.test.ts tests/integration/access-redirects.test.ts",
     "smoke:production": "node --import tsx scripts/smoke-production.ts",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "next typegen && tsc --noEmit",
     "types:db": "supabase gen types typescript --local > src/lib/supabase/database.types.ts && node scripts/refine-supabase-types.mjs",
     "types:db:linked": "supabase gen types typescript --linked > src/lib/supabase/database.types.ts && node scripts/refine-supabase-types.mjs",
     "video:render": "remotion render remotion/index.ts CampusCci public/assets/videos/campus-cci.mp4 --codec=h264 --crf=23 --pixel-format=yuv420p",
