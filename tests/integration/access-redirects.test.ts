@@ -33,7 +33,9 @@ test("sesiones de alumno, operador y administrador en la base efímera", {
   const run = crypto.randomUUID().slice(0, 8);
   const firstDocument = crypto.getRandomValues(new Uint32Array(1))[0] % 9000000 + 50000000;
   const activities = [crypto.randomUUID(), crypto.randomUUID()];
-  const contact = crypto.randomUUID();
+  const sessions = new Map<string, string>();
+  let operatorId = "";
+  let operatorPersonId = "";
   for (const [index, role] of ["student", "operator", "administrator"].entries()) {
     const email = `cci-${role}-${run}@example.test`;
     const password = crypto.randomUUID() + "aA1!";
@@ -48,22 +50,8 @@ test("sesiones de alumno, operador y administrador en la base efímera", {
     const account = await admin.from("user_accounts").insert({ role, person_id: personId, user_id: user.data.user!.id });
     assert.ifError(account.error);
     if (role === "operator") {
-      const owner = await admin.from("activity_contacts").insert({
-        id: contact, label: "Pruebas " + run, contact_name: "Responsable", whatsapp_phone: "955510001",
-      });
-      assert.ifError(owner.error);
-      const assignment = await admin.from("internal_contact_accounts").insert({ contact_id: contact, user_id: user.data.user!.id });
-      assert.ifError(assignment.error);
-      const events = await admin.from("activities").insert(activities.map((id, i) => ({
-        id, type: "event", title: "Actividad " + id, slug: "prueba-" + id, description: "Prueba de alcance",
-        modality: "virtual", is_free: false, general_price: 45, member_price: 45, status: "draft", contact_id: i ? null : contact,
-      })));
-      assert.ifError(events.error);
-      const payments = await admin.from("registrations").insert(activities.map((activity_id, i) => ({
-        activity_id, person_id: personId, status: "pending", price_snapshot: 45,
-        registration_code: "CCI-" + run + "-" + i, job_title_snapshot: "Prueba",
-      })));
-      assert.ifError(payments.error);
+      operatorId = user.data.user!.id;
+      operatorPersonId = personId;
     }
     const cookies = new Map<string, string>();
     const ssr = createServerClient(url, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!, {
@@ -71,7 +59,29 @@ test("sesiones de alumno, operador y administrador en la base efímera", {
     });
     const login = await ssr.auth.signInWithPassword({ email, password });
     assert.ifError(login.error);
-    const cookie = Array.from(cookies, ([name, value]) => name + "=" + value).join("; ");
+    sessions.set(role, Array.from(cookies, ([name, value]) => name + "=" + value).join("; "));
+    if (role === "administrator") {
+      // Use the same authorized operation as the internal account screen.
+      const owner = await ssr.rpc("create_contact_for_internal_account", {
+        p_user_id: operatorId,
+        p_contact: { label: "Pruebas " + run, contact_name: "Responsable", whatsapp_phone: "955510001" },
+      });
+      assert.ifError(owner.error);
+      assert.ok(owner.data);
+      const events = await admin.from("activities").insert(activities.map((id, i) => ({
+        id, type: "event", title: "Actividad " + id, slug: "prueba-" + id, description: "Prueba de alcance",
+        modality: "virtual", is_free: false, general_price: 45, member_price: 45, status: "draft", contact_id: i ? null : owner.data,
+      })));
+      assert.ifError(events.error);
+      const payments = await admin.from("registrations").insert(activities.map((activity_id, i) => ({
+        activity_id, person_id: operatorPersonId, status: "pending", price_snapshot: 45,
+        registration_code: "CCI-" + run + "-" + i, job_title_snapshot: "Prueba",
+      })));
+      assert.ifError(payments.error);
+    }
+  }
+  assert.equal(sessions.size, 3);
+  for (const [role, cookie] of sessions) {
     const inventory = await visit("/admin/catalogos/imagenes", cookie);
     if (role === "administrator") {
       assert.equal(inventory.status, 200);
